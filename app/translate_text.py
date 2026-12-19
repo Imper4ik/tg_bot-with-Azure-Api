@@ -1,87 +1,82 @@
-from dotenv import load_dotenv
+"""Asynchroniczne wywołania Azure Translator i Azure Speech."""
 
-import requests
-import uuid
-import os
+from aiohttp import ClientSession
 
+from app.config import Settings
 
-# Загрузить переменные окружения из файла .env
-load_dotenv()
-
-# Получаем ключи и URL из переменных окружения
-azure_translate_key = os.getenv('azure_translate_key')
-azure_translate_region = os.getenv('azure_translate_region')
-azure_translate_endpoint = os.getenv('azure_translate_endpoint')
+LOCALES = {"pl": "pl-PL", "en": "en-US", "de": "de-DE", "ru": "ru-RU"}
 
 
-def detect_language(text):
-    path = '/translate'
-    constructed_url = f"{azure_translate_endpoint.rstrip('/')}{path}"  # Исправленный путь
-    print(f"URL для определения языка: {constructed_url}")  # Для отладки
-
-    params = {'api-version': '3.0', 'to': 'en'}  # Перевод на английский как способ получить язык
-    headers = {
-        'Ocp-Apim-Subscription-Key': azure_translate_key,
-        'Ocp-Apim-Subscription-Region': azure_translate_region,
-        'Content-type': 'application/json',
-        'X-ClientTraceId': str(uuid.uuid4())
-    }
-    if azure_translate_region == "global":
-        headers.pop("Ocp-Apim-Subscription-Region", None)
-
-    body = [{'text': text}]
-
-    try:
-        response = requests.post(constructed_url, params=params, headers=headers, json=body)
-        response.raise_for_status()
-        translations = response.json()
-
-        # Определяем язык из ответа API
-        detected_language = translations[0]['detectedLanguage']['language']
-        print(f"Определённый язык: {detected_language}")  # Для отладки
-        return detected_language
-    except requests.exceptions.RequestException as e:
-        print(f"Ошибка при определении языка: {e}")
-        if e.response is not None:
-            print(f"Ответ сервера: {e.response.text}")  # Отладочная информация
-        return None
+class ServiceError(Exception):
+    pass
 
 
-def translate_text(text, to_langs):
-    # Определяем язык текста перед переводом
-    from_lang = detect_language(text)
+class NoSpeech(ServiceError):
+    pass
 
-    if not from_lang:
-        print("Не удалось определить язык текста.")
-        return None
 
-    path = '/translate'
-    constructed_url = f"{azure_translate_endpoint.rstrip('/')}{path}"  # Формируем полный URL
-    print(f"URL для перевода: {constructed_url}")  # Отладка
+class Azure:
+    def __init__(self, http: ClientSession, settings: Settings):
+        self.http = http
+        self.settings = settings
 
-    params = {
-        'api-version': '3.0',
-        'from': from_lang,
-        'to': to_langs
-    }
+    async def _post(self, url, key, headers, **options):
+        if not key:
+            raise ServiceError
+        headers["Ocp-Apim-Subscription-Key"] = key
+        async with self.http.post(
+            url, headers=headers, allow_redirects=False, **options
+        ) as response:
+            if response.status != 200:
+                raise ServiceError
+            return await response.json()
 
-    headers = {
-        'Ocp-Apim-Subscription-Key': azure_translate_key,
-        'Ocp-Apim-Subscription-Region': azure_translate_region,
-        'Content-type': 'application/json',
-        'X-ClientTraceId': str(uuid.uuid4())
-    }
-    if azure_translate_region == "global":
-        headers.pop("Ocp-Apim-Subscription-Region", None)
-    body = [{'text': text}]
+    async def translate(self, text: str, target: str, source: str | None = None) -> str:
+        # Bez parametru „from” Translator rozpozna język w tym samym żądaniu.
+        params = {"api-version": "3.0", "to": target}
+        if source:
+            params["from"] = source
+        cfg = self.settings
+        headers = {}
+        if cfg.translator_region and cfg.translator_region.lower() != "global":
+            headers["Ocp-Apim-Subscription-Region"] = cfg.translator_region
+        result = await self._post(
+            cfg.translator_url + "/translate",
+            cfg.translator_key,
+            headers,
+            params=params,
+            json=[{"Text": text}],
+        )
+        try:
+            item = result[0]["translations"][0]
+            value = item["text"]
+            if (
+                item["to"].lower() != target.lower()
+                or not isinstance(value, str)
+                or not value.strip()
+            ):
+                raise ServiceError
+            return value.strip()
+        except (KeyError, TypeError, IndexError, AttributeError) as error:
+            raise ServiceError from error
 
-    try:
-        response = requests.post(constructed_url, params=params, headers=headers, json=body)
-        response.raise_for_status()
-        print(f"Ответ API translate_text: {response.json()}")  # Отладка
-        return response.json()
-    except requests.exceptions.RequestException as e:
-        print(f"Ошибка при переводе текста: {e}")
-        if e.response is not None:
-            print(f"Ответ сервера: {e.response.text}")  # Отладка
-        return None
+    async def recognize(self, wav: bytes, source: str) -> str:
+        cfg = self.settings
+        if not cfg.speech_url:
+            raise ServiceError
+        result = await self._post(
+            cfg.speech_url + "/speech/recognition/conversation/cognitiveservices/v1",
+            cfg.speech_key,
+            {"Content-Type": "audio/wav; codecs=audio/pcm; samplerate=16000"},
+            params={"language": LOCALES[source], "format": "simple"},
+            data=wav,
+        )
+        if not isinstance(result, dict):
+            raise ServiceError
+        status = result.get("RecognitionStatus")
+        if status in ("NoMatch", "InitialSilenceTimeout", "BabbleTimeout"):
+            raise NoSpeech
+        value = result.get("DisplayText")
+        if status != "Success" or not isinstance(value, str) or not value.strip():
+            raise ServiceError
+        return value.strip()
