@@ -1,325 +1,253 @@
-import asyncio
+"""Przebieg rozmowy. Polecenia mają pierwszeństwo przed danymi użytkownika."""
+
 import logging
-import time
+from collections import deque
+from time import monotonic
 
-from aiogram import F, Router, types
-from aiogram.filters import CommandStart, Command
-from aiogram.types import Message, CallbackQuery, FSInputFile
-from dotenv import load_dotenv
-
-from app.conver_voice_in_text import speech_to_text
+from aiogram import F, Router
+from aiogram.exceptions import TelegramAPIError
+from aiogram.filters import Command, StateFilter
 from aiogram.fsm.context import FSMContext
-from aiogram.fsm.state import StatesGroup, State
+from aiogram.fsm.state import State, StatesGroup
+from aiogram.types import BotCommandScopeChat, BufferedInputFile, CallbackQuery, Message
+from aiohttp import ClientError
 
-from app.text_into_speech import TextToSpeech
-from app.translate_text import translate_text, detect_language
+from app import keyboards as kb
+from app.audio import MAX_BYTES, MAX_SECONDS, InvalidAudio, to_wav
+from app.keyboards import label
+from app.text_into_speech import MAX_TEXT, TextToSpeech
+from app.translate_text import Azure, NoSpeech, ServiceError
 
-import app.keyboards as kb
-import os
-
-
-# Загрузить переменные окружения из файла .env
-load_dotenv()
-
-router = Router()
+logger = logging.getLogger(__name__)
 
 
-# Словарь для хранения времени сообщений пользователей
-user_message_times = {}
+class Dialog(StatesGroup):
+    interface = State()
+    target = State()
+    source = State()
+    spoken = State()
+    voice = State()
+    send = State()
+    read = State()
+    record = State()
 
-# Максимальное количество сообщений в минуту
-MAX_MESSAGES_PER_MINUTE = 10
-TIME_FRAME = 60  # 60 секунд
+
+FIRST_STEP = {
+    "translate": "target",
+    "audio": "source",
+    "dub": "source",
+    "listen": "source",
+    "speak": "spoken",
+    "language": "interface",
+}
+ALIASES = {
+    "voice_in_text": "listen",
+    "text_to_speech": "speak",
+    "handle_audio_to_speech": "audio",
+    "language_interface": "language",
+}
+ACTIONS = (*kb.COMMANDS, "links", "show", *ALIASES)
+BUTTONS = {label(k, ui): k for k in kb.COMMANDS for ui in kb.INTERFACES}
 
 
-# Функция для проверки, не превышен ли лимит сообщений
-def is_user_spamming(user_id: int) -> bool:
-    current_time = time.time()
+class RateLimit:
+    """Liczy próby wysłania danych do usług, bez obciążania nawigacji."""
 
-    if user_id not in user_message_times:
-        user_message_times[user_id] = []
+    def __init__(self):
+        self.events = deque()
+        self.counts = {}
 
-    # Очищаем старые записи сообщений (более 1 минуты назад)
-    user_message_times[user_id] = [timestamp for timestamp in user_message_times[user_id] if current_time - timestamp < TIME_FRAME]
-
-    # Проверяем, не превышено ли количество сообщений
-    if len(user_message_times[user_id]) >= MAX_MESSAGES_PER_MINUTE:
+    def allow(self, user_id):
+        now = monotonic()
+        while self.events and self.events[0][0] <= now - 60:
+            _, user = self.events.popleft()
+            self.counts[user] -= 1
+            if not self.counts[user]:
+                del self.counts[user]
+        if self.counts.get(user_id, 0) >= 10:
+            return False
+        self.events.append((now, user_id))
+        self.counts[user_id] = self.counts.get(user_id, 0) + 1
         return True
 
-    # Добавляем временную метку нового сообщения
-    user_message_times[user_id].append(current_time)
-    return False
+
+async def reset(state, ui):
+    await state.set_state(None)
+    await state.set_data({"ui": ui})
 
 
-class TranslateStates(StatesGroup):
-    waiting_for_language = State()
-    waiting_for_text = State()
-
-
-class SpeechStates(StatesGroup):
-    waiting_for_language = State()
-    waiting_for_gender = State()
-    waiting_for_speech_text = State()
-
-
-@router.message(CommandStart())
-async def cmd_start(message: types.Message):
-    await message.answer('full commands: \n '
-                         '1 - full commands \n'
-                         '2 - show your information \n'
-                         '3 - links \n'
-                         '4 - help \n'
-                         '5 - language_interface\n'
-                         '6 - Voice_in_text \n'
-                         '7 - Translate \n'
-                         '8 - Text_to_Speech \n'
-                         '9 - handle_audio_to_speech', reply_markup=kb.commands_keyboard)
-
-
-@router.message(F.text)
-async def handle_text_commands(message: Message, state: FSMContext):
-    user_id = message.from_user.id
-
-    # Проверяем, не превышен ли лимит сообщений
-    if is_user_spamming(user_id):
-        await message.reply("Вы отправляете слишком много сообщений. Пожалуйста, подождите немного.")
-        return
-
-    # Обрабатываем команды или состояния
-    current_state = await state.get_state()
-
-    if current_state == TranslateStates.waiting_for_language.state:
-        await choose_language(message, state)
-    elif current_state == TranslateStates.waiting_for_text.state:
-        await handle_translate_text(message, state)
-    elif current_state == SpeechStates.waiting_for_language:
-        await handle_language_selection(message, state)
-    elif current_state == SpeechStates.waiting_for_gender:
-        await handle_gender_selection(message, state)
-    elif current_state == SpeechStates.waiting_for_speech_text:
-        await handle_text_to_speech(message, state)
-    else:
-        if message.text == 'full commands':
-            await cmd_start(message)
-        elif message.text == 'show your information':
-            await show(message)
-        elif message.text == 'links':
-            await url(message)
-        elif message.text == 'help':
-            await get_help(message)
-        elif message.text == 'language_interface':
-            await language_interface(message)
-        elif message.text == 'Voice_in_text':
-            await request_voice_message(message)
-        elif message.text == 'Translate':
-            await start_translate(message, state)
-        elif message.text == 'Text_to_Speech':
-            await request_language_for_speech(message, state)
-        elif message.text == 'handle_audio_to_speech':
-            await handle_audio_to_speech(message, state)
-        else:
-            await message.reply("Неизвестная команда. Пожалуйста, выберите пункт из меню.")
-
-
-@router.message(Command('show'))
-async def show(message: Message):
-    await message.reply(f'Привет, твой id: {message.from_user.id}\nИмя: {message.from_user.first_name}')
-
-
-@router.message(Command('links'))
-async def url(message: Message):
-    await message.reply('Твои добавленные ссылки:', reply_markup=kb.urls)
-
-
-@router.message(Command('help'))
-async def get_help(message: types.Message):
-    await message.answer('Ссылка на телеграмм разработчика: @Mando_Grogu')
-
-
-@router.message(Command('language_interface'))
-async def language_interface(message: types.Message):
-    await message.reply("Please choose your language:", reply_markup=kb.language_interface)
-
-
-@router.callback_query()
-async def change_language(call: CallbackQuery, state: FSMContext):
-    user_id = call.from_user.id
-    language_code = call.data.split('_')[1]  # Получаем код языка, например 'en' для английского
-
-    # Сохраняем выбранный язык в FSM
-    await state.update_data(language=language_code)
-
-    # Отвечаем пользователю
-    if language_code == 'en':
-        await call.message.answer("Language set to English. Use /start to see changes.")
-    elif language_code == 'ru':
-        await call.message.answer("Язык интерфейса изменен на русский. Используйте /start, чтобы увидеть изменения.")
-    elif language_code == 'pl':
-        await call.message.answer("Język interfejsu zmieniony na polski. Użyj /start, aby zobaczyć zmiany.")
-
-    # Убираем клавиатуру после выбора
-    await call.message.edit_reply_markup()
-
-
-# Обработчик команды /Voice_in_text
-@router.message(Command('Voice_in_text'))
-async def request_voice_message(message: Message):
-    await message.reply('Начните записывать голосовое сообщение (Только на Eng)')
-
-
-# Обработчик для голосовых сообщений
-@router.message(F.voice)
-async def handle_voice_message(message: Message):
-    voice_file_id = message.voice.file_id
-    file_path = await message.bot.get_file(voice_file_id)
-    voice_file = f"{voice_file_id}.ogg"
-    await message.bot.download_file(file_path.file_path, voice_file)
-    text = speech_to_text(voice_file)
-    await message.reply(text)
-
-
-@router.message(Command('Translate'))
-async def start_translate(message: types.Message, state: FSMContext):
-    await message.reply("Пожалуйста, выберите язык на который вы хотите перевести (например: 'en', 'pl', 'de').")
-    await state.set_state(TranslateStates.waiting_for_language)
-
-
-# Ожидание ввода языка для перевода
-@router.message(TranslateStates.waiting_for_language)
-async def choose_language(message: types.Message, state: FSMContext):
-    selected_language = message.text.strip().lower()
-    # Проверка правильности введенного языка (можете добавить дополнительные проверки)
-    if selected_language:
-        await state.update_data(selected_language=selected_language)
-        await message.reply("Теперь введите текст для перевода.")
-        await state.set_state(TranslateStates.waiting_for_text)
-    else:
-        await message.reply("Некорректный язык. Пожалуйста, введите допустимый код языка (например: 'en', 'pl', 'de').")
-
-
-# Обработка текста и его перевод
-@router.message(TranslateStates.waiting_for_text)
-async def handle_translate_text(message: types.Message, state: FSMContext):
+async def prompt(message, state, step, warning=None):
     data = await state.get_data()
-    selected_language = data.get('selected_language')  # Получение выбранного языка
-    text_to_translate = message.text
-    result = translate_text(text_to_translate, to_langs=[selected_language])
+    ui = data.get("ui", "pl")
+    await state.set_state(getattr(Dialog, step))
+    text = label(step, ui)
+    if warning:
+        text = label(warning, ui) + "\n" + text
+    await message.answer(text, reply_markup=kb.options(step, ui, data))
 
-    if result:
-        translations = []
-        if isinstance(result, list) and len(result) > 0:
-            for translation in result[0]['translations']:
-                translations.append(f"{translation['to']}: {translation['text']}")
 
-        if not translations:
-            await message.reply("Перевод не найден.")
-        else:
-            await message.reply("\n".join(translations))
+async def set_interface(message, state, ui):
+    await reset(state, ui)
+    if message.chat.type == "private":
+        try:
+            await message.bot.set_my_commands(
+                kb.commands(ui), scope=BotCommandScopeChat(chat_id=message.chat.id)
+            )
+        except TelegramAPIError:
+            logger.warning("Nie udało się odświeżyć listy komend.")
+    await message.answer(label("welcome", ui), reply_markup=kb.menu(ui))
+
+
+async def navigation(message: Message, state: FSMContext, command=None):
+    action = command.command.lower() if command else BUTTONS[message.text]
+    action = ALIASES.get(action, action)
+    ui = (await state.get_data()).get("ui", "pl")
+    await reset(state, ui)
+    if action in FIRST_STEP:
+        await state.update_data(action=action)
+        return await prompt(message, state, FIRST_STEP[action])
+    if action == "links":
+        await message.answer(label("links", ui), reply_markup=kb.URLS)
+    if action == "show":
+        text = f"{label('profile', ui)}: {message.from_user.first_name}\nID: {message.from_user.id}"
     else:
-        await message.reply("Ошибка при переводе текста.")
-
-    await state.clear()
-
-
-# Озвучка текста
-@router.message(Command('Text_to_Speech'))
-async def request_language_for_speech(message: Message, state: FSMContext):
-    # Запрашиваем у пользователя язык для озвучивания
-    await message.reply("Выберите язык озвучки ('en', 'ru', 'pl', 'de').")
-    await state.set_state(SpeechStates.waiting_for_language)
+        text = label("guide" if action == "help" else "welcome", ui)
+    await message.answer(text, reply_markup=kb.menu(ui))
 
 
-@router.message(SpeechStates.waiting_for_language)
-async def handle_language_selection(message: types.Message, state: FSMContext):
-    selected_language = message.text.strip().lower()
-    if selected_language not in TextToSpeech.VOICE_MAP:
-        await message.reply("Неподдерживаемый язык. Пожалуйста, выберите из 'en', 'ru', 'pl', 'de'.")
-        return
-
-    await state.update_data(language=selected_language)
-    await message.reply("Теперь выберите голос: 'male' или 'female'.")
-    await state.set_state(SpeechStates.waiting_for_gender)
+async def legacy_interface(call: CallbackQuery, state: FSMContext):
+    await call.answer()
+    if isinstance(call.message, Message):
+        await set_interface(call.message, state, call.data.removeprefix("language_"))
 
 
-@router.message(SpeechStates.waiting_for_gender)
-async def handle_gender_selection(message: types.Message, state: FSMContext):
-    selected_gender = message.text.strip().lower()
-    data = await state.get_data()
-    selected_language = data.get("language")
+async def select(message, state, step, data):
+    ui = data["ui"]
+    text = (message.text or "").strip().casefold()
+    options = kb.choices(step, ui, data)
+    choice = next(
+        (
+            code
+            for code, name in options.items()
+            if text in (name.casefold(), code.casefold())
+        ),
+        None,
+    )
+    if not choice:
+        return await prompt(message, state, step, "invalid")
+    if step == "interface":
+        return await set_interface(message, state, choice)
+    await state.update_data(**{"source" if step == "spoken" else step: choice})
+    next_step = {
+        "source": "record" if data["action"] == "listen" else "target",
+        "target": {"audio": "record", "dub": "voice", "translate": "send"}.get(
+            data["action"]
+        ),
+        "spoken": "voice",
+        "voice": "record" if data["action"] == "dub" else "read",
+    }
+    await prompt(message, state, next_step[step])
 
-    if selected_gender not in TextToSpeech.VOICE_MAP.get(selected_language, {}):
-        await message.reply("Выберите голос: 'male' или 'female'.")
-        return
 
-    # Сохраняем данные языка и пола
-    await state.update_data(language=selected_language, gender=selected_gender)
-    await message.reply("Введите текст, который вы хотите озвучить.")
-    await state.set_state(SpeechStates.waiting_for_speech_text)
+async def reply_text(message, text, markup=None):
+    # Nawet 2000 znaków spoza BMP mieści się w limicie Telegrama.
+    while len(text) > 2000:
+        await message.answer(text[:2000])
+        text = text[2000:]
+    await message.answer(text, reply_markup=markup)
 
 
-@router.message(SpeechStates.waiting_for_speech_text)
-async def handle_text_to_speech(message: types.Message, state: FSMContext):
-    data = await state.get_data()
-    language = data.get("language")
-    gender = data.get("gender")
-    text_to_speech = message.text
-
-    if not text_to_speech or not text_to_speech.strip():
-        await message.reply("Введите непустой текст для озвучивания.")
-        return
-
-    if len(text_to_speech) > 3000:
-        await message.reply("Текст слишком длинный. Пожалуйста, введите текст до 3000 символов.")
-        return
-
-    output_file = None
-    try:
-        tts = TextToSpeech(
-            azure_speech_key=os.getenv("AZURE_SPEECH_KEY"),
-            azure_region=os.getenv("AZURE_REGION"),
+async def process(message, data, step, azure, tts):
+    ui = data["ui"]
+    if step == "read":
+        audio = await tts.synthesize(message.text, data["source"], data["voice"])
+        await message.answer_audio(
+            BufferedInputFile(audio, filename="lektura.mp3"), reply_markup=kb.menu(ui)
         )
+        return
+    text = message.text
+    if step == "record":
+        stream = await message.bot.download(message.voice or message.audio, timeout=20)
+        if stream is None:
+            raise InvalidAudio
+        with stream:
+            wav = await to_wav(stream.read(MAX_BYTES + 1))
+        text = await azure.recognize(wav, data["source"])
+        transcript = f"{label('transcript', ui)}\n{text}"
+        if data["action"] == "listen":
+            return await reply_text(message, transcript, kb.menu(ui))
+        # Zachowaj transkrypcję w czacie nawet przy awarii tłumacza.
+        await reply_text(message, transcript)
+    result = await azure.translate(text, data["target"], data.get("source"))
+    translated = f"{label('translation', ui)}\n{result}"
+    if data["action"] != "dub":
+        return await reply_text(message, translated, kb.menu(ui))
+    await reply_text(message, translated)
+    if len(result) > MAX_TEXT:
+        return await message.answer(label("too_long", ui), reply_markup=kb.menu(ui))
+    audio = await tts.synthesize(result, data["target"], data["voice"])
+    await message.answer_audio(
+        BufferedInputFile(audio, filename="tlumaczenie.mp3"), reply_markup=kb.menu(ui)
+    )
 
-        # Синтез выполняется в отдельном потоке, чтобы бот продолжал отвечать.
-        output_file = await asyncio.to_thread(
-            tts.synthesize_speech, text=text_to_speech, language=language, gender=gender
-        )
 
-        # Отправляем аудио в качестве ответа.
-        await message.reply_audio(FSInputFile(output_file), caption="Вот ваша озвучка текста.")
-    except Exception as e:
-        await message.reply(f"Произошла ошибка: {str(e)}")
-    finally:
-        if output_file:
-            try:
-                os.remove(output_file)
-            except OSError:
-                logging.exception("Не удалось удалить временный файл озвучки")
-        await state.clear()
+def create_router():
+    router = Router()
+    limit = RateLimit()
+    router.message.register(navigation, Command(*ACTIONS, ignore_case=True))
+    router.message.register(navigation, StateFilter(None), F.text.in_(set(BUTTONS)))
+    router.message.register(
+        navigation, F.text.in_({label("cancel", ui) for ui in kb.INTERFACES})
+    )
+    router.callback_query.register(
+        legacy_interface, F.data.in_({"language_" + k for k in kb.INTERFACES})
+    )
 
-
-@router.message(SpeechStates.waiting_for_speech_text)
-async def handle_audio_to_speech(message: types.Message, state: FSMContext):
-    # Шаг 1: Распознаем речь из аудиофайла
-    if message.audio:
-        input_audio_path = f"downloads/{message.audio.file_id}.ogg"
-        await message.audio.download(input_audio_path)
-
-        # Вызов функции для конвертации речи в текст
-        recognized_text = await speech_to_text(input_audio_path)
-
-        if "Ошибка" in recognized_text:
-            await message.answer(f"Произошла ошибка при распознавании речи: {recognized_text}")
+    @router.message()
+    async def receive(
+        message: Message, state: FSMContext, azure: Azure, tts: TextToSpeech
+    ):
+        data = await state.get_data()
+        ui = data.get("ui", "pl")
+        current = await state.get_state()
+        if not current:
+            if message.chat.type == "private":
+                await message.answer(label("welcome", ui), reply_markup=kb.menu(ui))
             return
+        step = current.split(":")[-1]
+        if (message.text or "").startswith("/"):
+            return await prompt(message, state, step, "invalid")
+        if step not in ("send", "read", "record"):
+            return await select(message, state, step, data)
+        if step == "record":
+            clip = message.voice or message.audio
+            if (
+                not clip
+                or clip.duration > MAX_SECONDS
+                or (clip.file_size or 0) > MAX_BYTES
+            ):
+                return await prompt(message, state, step, "bad_audio")
+        elif not (message.text or "").strip() or (
+            step == "read" and len(message.text) > MAX_TEXT
+        ):
+            return await prompt(message, state, step, "invalid")
+        if not limit.allow(message.from_user.id):
+            return await prompt(message, state, step, "rate")
+        try:
+            await process(message, data, step, azure, tts)
+        except InvalidAudio:
+            return await prompt(message, state, step, "bad_audio")
+        except NoSpeech:
+            return await prompt(message, state, step, "silence")
+        except (
+            ServiceError,
+            ClientError,
+            OSError,
+            ValueError,
+            TelegramAPIError,
+        ) as error:
+            logger.warning("Błąd usługi %s (%s)", step, type(error).__name__)
+            await message.answer(label("error", ui), reply_markup=kb.menu(ui))
+        await reset(state, ui)
 
-        # Шаг 2: Переводим текст
-        target_language = await detect_language(recognized_text)
-        translated_text = await translate_text(recognized_text, target_language)
-
-        if "Ошибка" in translated_text:
-            await message.answer(f"Произошла ошибка при переводе текста: {translated_text}")
-            return
-
-        # Отправляем переведенный текст пользователю
-        await message.answer(f"Переведенный текст: {translated_text}")
-    else:
-        await message.answer("Пожалуйста, отправьте аудиофайл для обработки.")
+    return router

@@ -4,3 +4,11 @@ translated_text.txt
 Voices
 __pycache__/
 *.pyc
+.venv/
+.idea/
+.env.*
+!.env.example
+.ruff_cache/
+*.mp3
+*.wav
+*.ogg

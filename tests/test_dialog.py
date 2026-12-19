@@ -1,0 +1,166 @@
+import asyncio
+import unittest
+from unittest.mock import patch
+
+from aiogram.methods import GetFile, SendAudio, SendMessage
+
+from app.handlers import RateLimit
+from app.keyboards import COPY, INTERFACES
+from app.translate_text import NoSpeech, ServiceError
+from demo import PHRASE, TRANSLATION, Demo
+
+CLIP = {"file_id": "x", "file_unique_id": "y", "duration": 1}
+
+
+class DialogTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.demo = Demo()
+        self.send = self.demo.send
+        self.azure = self.demo.azure
+
+    async def sequence(self, *messages, user=1):
+        for text in messages:
+            result = await self.send(text, user=user)
+        return result[-1]
+
+    async def test_polish_menu(self):
+        msg = await self.sequence("/start")
+        self.assertIn("Co chcesz", msg.text)
+        self.assertIn(
+            "Przetłumacz nagranie",
+            [b.text for row in msg.reply_markup.keyboard for b in row],
+        )
+        for strings in COPY.values():
+            self.assertEqual(len(strings), len(INTERFACES))
+
+    async def test_cancel_and_help(self):
+        for interrupt in ("/start", "/cancel", "Anuluj", "/help", "/show", "/links"):
+            msg = await self.sequence("/Translate", "pl", interrupt)
+            self.assertIsNotNone(msg.reply_markup)
+            self.assertIn("Co chcesz", (await self.sequence("hello")).text)
+        self.azure.translate.assert_not_awaited()
+
+    async def test_interface_independent_of_language(self):
+        msg = await self.sequence(
+            "/language", "English", "Translate text", "Polish", "Help"
+        )
+        self.assertIn("Translation", msg.text)
+        self.azure.translate.assert_awaited_once_with("Help", "pl", None)
+        self.assertIn("Choose", (await self.sequence("/start")).text)
+        self.assertIn(
+            "Выберите", (await self.sequence("/language", "ru", "/cancel")).text
+        )
+
+    async def test_separate_chats(self):
+        await asyncio.gather(
+            self.sequence("/translate", "de", user=1),
+            self.sequence("/translate", "pl", user=2),
+        )
+        await asyncio.gather(self.send("first", user=1), self.send("second", user=2))
+        self.azure.translate.assert_any_await("first", "de", None)
+        self.azure.translate.assert_any_await("second", "pl", None)
+
+    async def test_validation(self):
+        await self.sequence("/translate", "bad", "/unknown", "pl", "  ")
+        self.azure.translate.assert_not_awaited()
+        msg = await self.sequence(PHRASE)
+        self.assertIn(TRANSLATION, msg.text)
+
+    async def test_audio_translation(self):
+        await self.sequence("/audio", "en", "en", "pl")
+        messages = [
+            m.text for m in await self.send(voice=CLIP) if isinstance(m, SendMessage)
+        ]
+        self.assertEqual(
+            messages, [f"Transkrypcja\n{PHRASE}", f"Tłumaczenie\n{TRANSLATION}"]
+        )
+        self.azure.translate.assert_awaited_once_with(PHRASE, "pl", "en")
+
+    async def test_transcription_without_translation(self):
+        await self.sequence("/Voice_in_text", "pl")
+        result = await self.send(audio=CLIP)
+        self.assertIn(PHRASE, result[-1].text)
+        self.assertEqual(self.azure.recognize.await_args.args[1], "pl")
+        self.azure.translate.assert_not_awaited()
+
+    async def test_no_speech_retry(self):
+        self.azure.recognize.side_effect = NoSpeech
+        await self.sequence("/listen", "en")
+        self.assertIn("Nie rozpoznaję", (await self.send(voice=CLIP))[-1].text)
+        self.azure.recognize.side_effect = None
+        self.assertIn(PHRASE, (await self.send(voice=CLIP))[-1].text)
+
+    async def test_bad_metadata_before_download(self):
+        await self.sequence("/listen", "en")
+        for extra in ({"duration": 61}, {"file_size": 8388609}):
+            messages = await self.send(voice={**CLIP, **extra})
+            self.assertFalse(any(isinstance(m, GetFile) for m in messages))
+        self.azure.recognize.assert_not_awaited()
+
+    async def test_partial_result_on_failure(self):
+        self.azure.translate.side_effect = ServiceError("SECRET")
+        await self.sequence("/audio", "en", "pl")
+        result = await self.send(voice=CLIP)
+        self.assertIn(PHRASE, result[-2].text)
+        self.assertNotIn("SECRET", result[-1].text)
+        self.assertIn("niedostępna", result[-1].text)
+
+    async def test_voice_and_length(self):
+        await self.sequence("/Text_to_Speech", "Polski", "Guy", "Marek", "a" * 3001)
+        self.demo.tts.synthesize.assert_not_awaited()
+        response = await self.sequence("Łódź")
+        self.demo.tts.synthesize.assert_awaited_once_with("Łódź", "pl", "Marek")
+        self.assertIsInstance(response, SendAudio)
+        self.assertEqual(response.audio.data, b"demo")
+
+    async def test_long_response(self):
+        self.azure.translate.return_value = "🐈" * 4500
+        await self.sequence("/translate", "pl")
+        parts = await self.send("cat")
+        self.assertEqual(len(parts), 3)
+        self.assertEqual("".join(p.text for p in parts), "Tłumaczenie\n" + "🐈" * 4500)
+        self.assertIsNotNone(parts[-1].reply_markup)
+
+
+class Limits(unittest.TestCase):
+    @patch("app.handlers.monotonic")
+    def test_window(self, clock):
+        clock.return_value = 0
+        limit = RateLimit()
+        self.assertTrue(all(limit.allow(1) for _ in range(10)))
+        self.assertFalse(limit.allow(1))
+        self.assertTrue(limit.allow(2))
+        clock.return_value = 60
+        self.assertTrue(limit.allow(1))
+        self.assertEqual(limit.counts, {1: 1})
+
+
+class DubbingTest(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.demo = Demo()
+        for value in (
+            "/start",
+            "Przetłumacz i odczytaj",
+            "Angielski",
+            "uk",
+            "Polski",
+            "Marek",
+        ):
+            await self.demo.send(value)
+
+    async def test_target_voice(self):
+        result = await self.demo.send(voice=CLIP)
+        self.demo.tts.synthesize.assert_awaited_once_with(TRANSLATION, "pl", "Marek")
+        self.assertIsInstance(result[-1], SendAudio)
+
+    async def test_tts_failure_preserves_translation(self):
+        self.demo.tts.synthesize.side_effect = ServiceError
+        result = await self.demo.send(voice=CLIP)
+        self.assertIn(TRANSLATION, result[-2].text)
+        self.assertIn("niedostępna", result[-1].text)
+
+    async def test_over_limit(self):
+        self.demo.azure.translate.return_value = "a" * 3001
+        result = await self.demo.send(voice=CLIP)
+        self.assertIn("3000", result[-1].text)
+        self.demo.tts.synthesize.assert_not_awaited()

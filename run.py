@@ -1,31 +1,47 @@
-from aiogram.fsm.storage.memory import MemoryStorage
-from aiogram import Bot, Dispatcher
-from app.handlers import router
-from dotenv import load_dotenv
+"""Uruchomienie bota w trybie long polling."""
 
 import asyncio
-import os
 import logging
 
-# Загрузить переменные окружения из файла .env
-load_dotenv()
+from aiogram import Bot, Dispatcher
+from aiogram.fsm.storage.memory import SimpleEventIsolation
+from aiogram.utils.token import TokenValidationError
+from aiohttp import ClientSession, ClientTimeout
+from dotenv import load_dotenv
 
-bot = Bot(token=os.getenv('telegram_bot_token'))
-
-# Инициализация хранилища для FSM (в памяти)
-storage = MemoryStorage()
-
-dp = Dispatcher()  # обработка входящих запросов
-
-logging.basicConfig(level=logging.INFO)
+from app.config import Settings
+from app.handlers import create_router
+from app.keyboards import commands
+from app.text_into_speech import TextToSpeech
+from app.translate_text import Azure
 
 
 async def main():
-    dp.include_router(router)
-    await dp.start_polling(bot)  # start_polling это функция отправляет запрос в тг бот
+    load_dotenv()
+    settings = Settings.load()
+    dp = Dispatcher(events_isolation=SimpleEventIsolation())
+    dp.include_router(create_router())
+    async with (
+        Bot(settings.token) as bot,
+        ClientSession(timeout=ClientTimeout(total=40)) as http,
+    ):
+        await bot.set_my_commands(commands("pl"))
+        await dp.start_polling(
+            bot,
+            azure=Azure(http, settings),
+            tts=TextToSpeech(settings),
+            close_bot_session=False,
+            tasks_concurrency_limit=12,
+        )
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
     try:
         asyncio.run(main())
+    except TokenValidationError:
+        raise SystemExit("Sprawdź TELEGRAM_BOT_TOKEN.") from None
+    except ValueError as error:
+        raise SystemExit(str(error)) from None
     except KeyboardInterrupt:
-        logging.info('Exit')
+        logging.getLogger(__name__).info("Bot zakończył pracę.")
