@@ -12,11 +12,21 @@ from app.languages import INTERFACES, LANGUAGES
 from app.messages import COPY
 from app.text_into_speech import available_voices
 
-ICONS = {"translate": "📝", "speak": "🔊", "listen": "🎙", "audio": "📄", "dub": "🗣"}
+ICONS = {
+    "translate": "📝",
+    "textdub": "🎧",
+    "speak": "🔊",
+    "listen": "🎙",
+    "audio": "📄",
+    "dub": "🗣",
+}
 PREVIEW = "▶ "
 PAGE_SIZE = 8
 LANGUAGE_STEPS = {"source", "spoken", "target"}
+TEXT_TRANSLATIONS = {"translate", "textdub"}
+SPOKEN_TRANSLATIONS = {"dub", "textdub"}
 FLOWS = {
+    "textdub": ("target", "voice", "send"),
     "translate": ("target", "send"),
     "speak": ("spoken", "voice", "read"),
     "listen": ("source", "record"),
@@ -46,6 +56,7 @@ LEGACY_BUTTONS = {
 }
 ROWS = (
     ("translate", "speak"),
+    ("textdub",),
     ("listen",),
     ("audio",),
     ("dub",),
@@ -55,6 +66,7 @@ ROWS = (
 COMMANDS = (
     "start",
     "translate",
+    "textdub",
     "listen",
     "audio",
     "dub",
@@ -120,7 +132,7 @@ def choices(step, ui, data):
         return INTERFACES
     if step == "voice":
         voices = available_voices(
-            data.get("target", data["source"]), data.get("hd", False)
+            data.get("target") or data["source"], data.get("hd", False)
         )
         return {v: v for v in voices}
     if step in LANGUAGE_STEPS:
@@ -154,7 +166,7 @@ def instruction(step, ui, data):
     flow = FLOWS[action]
     lines = [f"{flow.index(step) + 1}/{len(flow)} · {label(action, ui)}"]
     selected = [LANGUAGES[data[k]].name(ui) for k in ("source", "target") if k in data]
-    if selected and action == "translate" and "source" not in data:
+    if selected and action in TEXT_TRANSLATIONS and "source" not in data:
         selected.insert(0, label("auto", ui))
     if selected:
         route = " → ".join(selected)
@@ -174,6 +186,12 @@ def instruction(step, ui, data):
     return "\n".join(lines)
 
 
+def text_mode_switch(step, ui, data):
+    if step == "target" and data.get("pending") and data["action"] in TEXT_TRANSLATIONS:
+        return label("voice_on" if data["action"] == "translate" else "voice_off", ui)
+    return None
+
+
 def options(step, ui, data):
     names = list(choices(step, ui, data).values())
     if step == "voice":
@@ -191,11 +209,10 @@ def options(step, ui, data):
                 paging.append(label("next", ui))
             if paging:
                 rows.append(paging)
-    if (
-        data["action"] in ("audio", "dub", "translate")
-        and reversible(data)
-        and not data.get("pending")
-    ):
+    switch = text_mode_switch(step, ui, data)
+    if switch:
+        rows.insert(0, [switch])
+    if reversible(data) and not data.get("pending"):
         rows.append([label("swap", ui)])
     controls = [label("cancel", ui)]
     if step != FLOWS[data["action"]][0] or (step == "source" and data.get("pending")):
@@ -213,7 +230,7 @@ def incoming_audio(ui):
 def summary(data):
     codes = [data[k] for k in ("source", "target") if k in data]
     parts = [f"{flag(code)} {code[:2].upper()}" for code in codes]
-    if data["action"] == "translate" and "source" not in data:
+    if data["action"] in TEXT_TRANSLATIONS and "source" not in data:
         parts.insert(0, "🌐")
     voice = " · " + data["voice"] if data.get("voice") else ""
     return ICONS[data["action"]] + " " + " → ".join(parts) + voice

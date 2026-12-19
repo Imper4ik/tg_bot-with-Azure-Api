@@ -151,7 +151,7 @@ async def back(message: Message, state: FSMContext):
         if index:
             previous = flow[index - 1]
             data.pop(field_for(previous), None)
-            if data["action"] == "translate":
+            if previous == "target" and data["action"] in kb.TEXT_TRANSLATIONS:
                 data.pop("source", None)
             data["page"] = data.get("history", {}).get(previous, 0)
             await state.set_data(data)
@@ -163,6 +163,11 @@ async def back(message: Message, state: FSMContext):
 async def select(message, state, step, data):
     ui = data["ui"]
     text = (message.text or "").strip().casefold()
+    switch = kb.text_mode_switch(step, ui, data)
+    if switch and text == switch.casefold():
+        action = "textdub" if data["action"] == "translate" else "translate"
+        await state.update_data(action=action)
+        return await prompt(message, state, step)
     if step in kb.LANGUAGE_STEPS:
         arrows = {label("prev", ui).casefold(): -1, label("next", ui).casefold(): 1}
         if text in arrows:
@@ -233,10 +238,10 @@ async def process(message, data, step, azure, tts, payload):
             return await reply_text(message, transcript, result_menu(message, data))
         await reply_text(message, transcript)
     result = await azure.translate(text, data["target"], data.get("source"))
-    if data["action"] == "translate" and result.detected in kb.LANGUAGES:
+    if data["action"] in kb.TEXT_TRANSLATIONS and result.detected in kb.LANGUAGES:
         data["detected"] = result.detected
     translated = f"{label('translation', ui)}\n{result.text}"
-    if data["action"] != "dub":
+    if data["action"] not in kb.SPOKEN_TRANSLATIONS:
         return await reply_text(message, translated, result_menu(message, data))
     await reply_text(message, translated)
     if len(result.text) > MAX_TEXT:
@@ -303,7 +308,11 @@ async def reverse(message, state, ui, item, hd):
         "target": item.get("source") or item["detected"],
     }
     await state.set_data(data)
-    step = "voice" if data["action"] == "dub" else kb.FLOWS[data["action"]][-1]
+    step = (
+        "voice"
+        if data["action"] in kb.SPOKEN_TRANSLATIONS
+        else kb.FLOWS[data["action"]][-1]
+    )
     await prompt(message, state, step)
 
 
@@ -456,7 +465,7 @@ def create_router(favorites: Favorites | None = None):
                 return await prompt(message, state, step, "invalid")
             if not limit.allow(message.from_user.id):
                 return await prompt(message, state, step, "rate")
-            language = data.get("target", data["source"])
+            language = data.get("target") or data["source"]
             try:
                 sample = await tts.preview(language, name)
                 return await message.answer_voice(

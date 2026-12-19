@@ -18,7 +18,7 @@ Bot w Pythonie korzysta z aiogram 3, Azure Translator i Azure Speech. Domyślnie
 | AZURE_TRANSLATE_REGION | Region zasobu. Dla globalnego Translatora wpisz global lub pozostaw puste. Bot pominie nagłówek regionu. |
 | AZURE_TRANSLATE_ENDPOINT | Bazowy adres HTTPS usługi Translator bez końcówki /translate. Domyślnie https://api.cognitive.microsofttranslator.com. |
 | AZURE_SPEECH_KEY, AZURE_REGION | Klucz i region usługi Speech, np. westeurope. Używane do rozpoznawania i syntezy mowy. |
-| AZURE_HD_VOICES | Opcjonalne głosy MAI-Voice-2.1 w /speak i /dub. Domyślnie wyłączone. |
+| AZURE_HD_VOICES | Opcjonalne głosy MAI-Voice-2.1 w /speak, /textdub i /dub. Domyślnie wyłączone. |
 | AZURE_SPEECH_ENDPOINT | Opcjonalny adres bazowy zasobu do rozpoznawania mowy. Synteza nadal wymaga regionu. |
 
 Działają też starsze nazwy telegram_bot_token, azure_translate_key, azure_translate_region i azure_translate_endpoint. Nie publikuj pliku .env. Przesłane treści trafiają do Telegrama i odpowiednich usług Azure. Korzystanie z tych usług może wiązać się z opłatami.
@@ -28,6 +28,7 @@ Działają też starsze nazwy telegram_bot_token, azure_translate_key, azure_tra
 | Polecenie | Działanie |
 | --- | --- |
 | /translate | Wybierz język docelowy i wpisz tekst. Translator sam rozpozna język źródłowy. |
+| /textdub | Wybierz język docelowy i głos, a następnie wyślij tekst. Bot zwróci pisemny przekład i odczyta go w wiadomości głosowej. |
 | /listen | Wybierz język mówcy i wyślij nagranie. Bot zwróci transkrypcję. |
 | /audio | Wybierz język nagrania oraz język docelowy. Bot zwróci transkrypcję i tłumaczenie. |
 | /speak | Wybierz język i głos lektora, a następnie wpisz tekst. Bot wyśle wiadomość głosową. |
@@ -41,9 +42,10 @@ Działają też starsze nazwy telegram_bot_token, azure_translate_key, azure_tra
 ### Szybki start w prywatnym czacie
 
 - Wyślij tekst od razu, a potem wybierz język tłumaczenia. Przykładowo po wysłaniu „Guten Morgen” naciśnij „🇫🇷 Francuski”. Kolejne zdanie możesz wysłać bez ponownego wybierania języka.
+- Aby usłyszeć tłumaczenie tekstu, wybierz „🎧 Tekst → przekład z głosem” lub /textdub. Jeśli tekst jest już w czacie i bot pyta o język, naciśnij „🔊 Odczytaj też przekład” przed wyborem języka. Możesz wrócić do wersji pisemnej przyciskiem „📝 Tylko tekst”. Wybierz język, odsłuchaj próbkę przyciskiem ▶ i naciśnij imię lektora. Bot poda tłumaczenie przed syntezą, więc nawet w razie awarii głosu zachowasz tekst.
 - Wyślij nagranie i wybierz 🎙 transkrypcję, 📄 przekład pisemny albo 🗣 przekład z głosem. Bot pobierze nagranie po ostatnim wyborze. Na dokończenie wyboru masz 5 minut. W tym czasie bot trzyma w pamięci tekst lub identyfikator nagrania z jego rozmiarem i długością.
 - Po wyniku wyślij kolejny tekst albo nagranie tego samego typu, aby użyć tych samych ustawień. Przycisk 🔁 pokazuje aktywne ustawienia i prosi o nową wiadomość. Nie wysyła ponownie poprzedniej treści. „🏠 Menu” kończy ten tryb.
-- „⇄ Zamień języki” odwraca kierunek kolejnego przekładu. Dla tekstu opcja pojawia się, gdy Translator wykryje obsługiwany język inny niż docelowy. W trybie /dub wybierz głos w nowym języku docelowym.
+- „⇄ Zamień języki” odwraca kierunek kolejnego przekładu. Dla tekstu opcja pojawia się, gdy Translator wykryje obsługiwany język inny niż docelowy. W trybach /dub i /textdub wybierz głos w nowym języku docelowym.
 
 ### Ulubione
 
@@ -59,9 +61,9 @@ Przed wysłaniem nagrania sprawdź kierunek przekładu i głos. Przykładowo po 
 
 ### Jak porównać głosy
 
-Wybierz /speak i „Polski”. Naciśnij „▶ Agnieszka”, a potem „▶ Zofia”. Usłyszysz tę samą krótką wypowiedź z pytaniem. Aby odczytać własny tekst, wybierz imię bez ▶. W /dub próbka jest w języku tłumaczenia. Próbki, odczyt tekstu i tłumaczenia trafiają do czatu jako wiadomości głosowe przez [sendVoice](https://core.telegram.org/bots/api#sendvoice). Bot zachowuje MP3 mono 24 kHz, 160 kb/s bez ponownego kodowania. Dzięki temu nowe nagrania nie trafiają do kolejki odtwarzacza muzyki. Odtwarzaniem kolejnych wiadomości głosowych steruje aplikacja Telegram.
+Wybierz /speak i „Polski”. Naciśnij „▶ Agnieszka”, a potem „▶ Zofia”. Usłyszysz tę samą krótką wypowiedź z pytaniem. Aby odczytać własny tekst, wybierz imię bez ▶. W /dub i /textdub próbka jest w języku tłumaczenia. Próbki, odczyt tekstu i tłumaczenia trafiają do czatu jako wiadomości głosowe przez [sendVoice](https://core.telegram.org/bots/api#sendvoice). Bot zachowuje MP3 mono 24 kHz, 160 kb/s bez ponownego kodowania. Dzięki temu nowe nagrania nie trafiają do kolejki odtwarzacza muzyki. Odtwarzaniem kolejnych wiadomości głosowych steruje aplikacja Telegram.
 
-Bot oferuje co najmniej dwa standardowe głosy dla każdego z 40 języków. Dla 23 języków katalog zawiera też opcjonalne głosy HD. Aby dodać głosy HD, sprawdź [dostępność MAI-Voice-2.1](https://learn.microsoft.com/azure/ai-services/speech-service/mai-voices) i [cennik Azure Speech](https://azure.microsoft.com/pricing/details/speech/) dla swojego zasobu. Ustaw `AZURE_HD_VOICES=true` w pliku .env i uruchom bota ponownie. W menu najpierw pojawią się głosy HD, a pod nimi standardowe. W /dub listę głosów określa język tłumaczenia.
+Bot oferuje co najmniej dwa standardowe głosy dla każdego z 40 języków. Dla 23 języków katalog zawiera też opcjonalne głosy HD. Aby dodać głosy HD, sprawdź [dostępność MAI-Voice-2.1](https://learn.microsoft.com/azure/ai-services/speech-service/mai-voices) i [cennik Azure Speech](https://azure.microsoft.com/pricing/details/speech/) dla swojego zasobu. Ustaw `AZURE_HD_VOICES=true` w pliku .env i uruchom bota ponownie. W menu najpierw pojawią się głosy HD, a pod nimi standardowe. W /dub i /textdub listę głosów określa język tłumaczenia.
 
 | Język na pierwszej stronie | Głosy standardowe | Głosy HD |
 | --- | --- | --- |
