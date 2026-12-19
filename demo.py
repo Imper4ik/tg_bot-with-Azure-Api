@@ -53,6 +53,8 @@ class Demo:
         self.azure.recognize.return_value = PHRASE
         self.azure.translate.return_value = TRANSLATION
         self.tts = AsyncMock()
+        self.tts.settings.enable_hd = False
+        self.tts.preview.return_value = b"sample"
         self.tts.synthesize.return_value = b"demo"
         self.number = 0
 

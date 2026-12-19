@@ -36,6 +36,7 @@ class Settings:
     speech_key: str = field(repr=False)
     speech_url: str
     speech_region: str
+    enable_hd: bool = False
 
     @classmethod
     def load(cls):
@@ -63,4 +64,5 @@ class Settings:
             speech_key=setting("AZURE_SPEECH_KEY"),
             speech_url=speech,
             speech_region=region,
+            enable_hd=setting("AZURE_HD_VOICES").lower() in {"1", "true"},
         )
