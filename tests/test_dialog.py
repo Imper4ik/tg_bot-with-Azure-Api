@@ -27,7 +27,7 @@ class DialogTest(unittest.IsolatedAsyncioTestCase):
         msg = await self.sequence("/start")
         self.assertIn("Co chcesz", msg.text)
         self.assertIn(
-            "Przetłumacz nagranie",
+            "Nagranie → tłumaczenie pisemne",
             [b.text for row in msg.reply_markup.keyboard for b in row],
         )
         for strings in COPY.values():
@@ -231,7 +231,7 @@ class DubbingTest(unittest.IsolatedAsyncioTestCase):
             "/start",
             "Przetłumacz i odczytaj",
             "Angielski",
-            "uk",
+            "en",
             "Polski",
             "Marek",
         ):

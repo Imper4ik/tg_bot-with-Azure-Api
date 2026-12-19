@@ -32,14 +32,6 @@ class Dialog(StatesGroup):
     record = State()
 
 
-FIRST_STEP = {
-    "translate": "target",
-    "audio": "source",
-    "dub": "source",
-    "listen": "source",
-    "speak": "spoken",
-    "language": "interface",
-}
 ALIASES = {
     "voice_in_text": "listen",
     "text_to_speech": "speak",
@@ -47,7 +39,9 @@ ALIASES = {
     "language_interface": "language",
 }
 ACTIONS = (*kb.COMMANDS, "links", "show", *ALIASES)
-BUTTONS = {label(k, ui): k for k in kb.COMMANDS for ui in kb.INTERFACES}
+BUTTONS = kb.LEGACY_BUTTONS | {
+    label(k, ui): k for k in kb.COMMANDS for ui in kb.INTERFACES
+}
 
 
 class RateLimit:
@@ -80,7 +74,7 @@ async def prompt(message, state, step, warning=None):
     data = await state.get_data()
     ui = data.get("ui", "pl")
     await state.set_state(getattr(Dialog, step))
-    text = label(step, ui)
+    text = kb.instruction(step, ui, data)
     if warning:
         text = label(warning, ui) + "\n" + text
     await message.answer(text, reply_markup=kb.options(step, ui, data))
@@ -105,9 +99,15 @@ async def navigation(
     action = ALIASES.get(action, action)
     ui = (await state.get_data()).get("ui", "pl")
     await reset(state, ui)
-    if action in FIRST_STEP:
+    if action == "language" and command and command.args:
+        code = kb.language_code(command.args)
+        if code:
+            ui_code = kb.LANGUAGES[code].locale[:2]
+            if ui_code in kb.INTERFACES:
+                return await set_interface(message, state, ui_code)
+    if action in kb.FLOWS:
         await state.update_data(action=action, hd=tts.settings.enable_hd)
-        return await prompt(message, state, FIRST_STEP[action])
+        return await prompt(message, state, kb.FLOWS[action][0])
     if action == "links":
         await message.answer(label("links", ui), reply_markup=kb.URLS)
     if action == "show":
@@ -123,32 +123,60 @@ async def legacy_interface(call: CallbackQuery, state: FSMContext):
         await set_interface(call.message, state, call.data.removeprefix("language_"))
 
 
+def field_for(step):
+    return "source" if step == "spoken" else step
+
+
+async def back(message: Message, state: FSMContext):
+    data = await state.get_data()
+    ui = data.get("ui", "pl")
+    current = await state.get_state()
+    if current:
+        flow = kb.FLOWS[data["action"]]
+        index = flow.index(current.split(":")[-1])
+        if index:
+            previous = flow[index - 1]
+            data.pop(field_for(previous), None)
+            data["page"] = data.get("history", {}).get(previous, 0)
+            await state.set_data(data)
+            return await prompt(message, state, previous)
+    await reset(state, ui)
+    await message.answer(label("welcome", ui), reply_markup=kb.menu(ui))
+
+
 async def select(message, state, step, data):
     ui = data["ui"]
     text = (message.text or "").strip().casefold()
-    options = kb.choices(step, ui, data)
-    choice = next(
-        (
-            code
-            for code, name in options.items()
-            if text in (name.casefold(), code.casefold())
-        ),
-        None,
-    )
-    if not choice:
-        return await prompt(message, state, step, "invalid")
-    if step == "interface":
-        return await set_interface(message, state, choice)
-    await state.update_data(**{"source" if step == "spoken" else step: choice})
-    next_step = {
-        "source": "record" if data["action"] == "listen" else "target",
-        "target": {"audio": "record", "dub": "voice", "translate": "send"}.get(
-            data["action"]
-        ),
-        "spoken": "voice",
-        "voice": "record" if data["action"] == "dub" else "read",
-    }
-    await prompt(message, state, next_step[step])
+    if step in kb.LANGUAGE_STEPS:
+        arrows = {label("prev", ui).casefold(): -1, label("next", ui).casefold(): 1}
+        if text in arrows:
+            page = data.get("page", 0) + arrows[text]
+            if 0 <= page < kb.pages(step, data):
+                await state.update_data(page=page)
+            return await prompt(message, state, step)
+        choice = kb.language_code(text)
+        if not choice:
+            return await prompt(message, state, step, "unknown")
+        if step == "target" and choice == data.get("source"):
+            return await prompt(message, state, step, "same")
+    else:
+        choice = next(
+            (
+                code
+                for code, name in kb.choices(step, ui, data).items()
+                if text in (name.casefold(), code.casefold())
+            ),
+            None,
+        )
+        if not choice:
+            return await prompt(message, state, step, "invalid")
+        if step == "interface":
+            return await set_interface(message, state, choice)
+
+    history = {**data.get("history", {}), step: data.get("page", 0)}
+    await state.update_data({field_for(step): choice, "history": history, "page": 0})
+    flow = kb.FLOWS[data["action"]]
+    await prompt(message, state, flow[flow.index(step) + 1])
 
 
 async def reply_text(message, text, markup=None):
@@ -201,6 +229,10 @@ def create_router():
     router.message.register(
         navigation, F.text.in_({label("cancel", ui) for ui in kb.INTERFACES})
     )
+    router.message.register(back, Command("back", ignore_case=True))
+    router.message.register(
+        back, F.text.in_({label("back", ui) for ui in kb.INTERFACES})
+    )
     router.callback_query.register(
         legacy_interface, F.data.in_({"language_" + k for k in kb.INTERFACES})
     )
@@ -230,7 +262,7 @@ def create_router():
                 sample = await tts.preview(language, name)
                 return await message.answer_voice(
                     BufferedInputFile(sample, filename="preview.mp3"),
-                    caption=f"{name}\n{label('voice', ui)}",
+                    caption=f"{name}\n{kb.instruction(step, ui, data)}",
                     reply_markup=kb.options(step, ui, data),
                 )
             except (ServiceError, OSError, ValueError, TelegramAPIError):
@@ -245,10 +277,10 @@ def create_router():
                 or (clip.file_size or 0) > MAX_BYTES
             ):
                 return await prompt(message, state, step, "bad_audio")
-        elif not (message.text or "").strip() or (
-            step == "read" and len(message.text) > MAX_TEXT
-        ):
-            return await prompt(message, state, step, "invalid")
+        elif not (message.text or "").strip():
+            return await prompt(message, state, step, "bad_text")
+        elif step == "read" and len(message.text) > MAX_TEXT:
+            return await prompt(message, state, step)
         if not limit.allow(message.from_user.id):
             return await prompt(message, state, step, "rate")
         try:

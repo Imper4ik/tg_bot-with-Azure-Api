@@ -83,7 +83,7 @@ async def main():
     print("Tryb offline. Symulacja rozmowy bez połączenia z Telegramem i Azure.")
     for value in (
         "/start",
-        "Przetłumacz i odczytaj",
+        "Nagranie → tłumaczenie z głosem",
         "Angielski",
         "Polski",
         "Zofia",

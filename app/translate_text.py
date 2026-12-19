@@ -3,8 +3,7 @@
 from aiohttp import ClientSession
 
 from app.config import Settings
-
-LOCALES = {"pl": "pl-PL", "en": "en-US", "de": "de-DE", "ru": "ru-RU"}
+from app.languages import LANGUAGES
 
 
 class ServiceError(Exception):
@@ -68,7 +67,7 @@ class Azure:
             cfg.speech_url + "/speech/recognition/conversation/cognitiveservices/v1",
             cfg.speech_key,
             {"Content-Type": "audio/wav; codecs=audio/pcm; samplerate=16000"},
-            params={"language": LOCALES[source], "format": "simple"},
+            params={"language": LANGUAGES[source].locale, "format": "simple"},
             data=wav,
         )
         if not isinstance(result, dict):

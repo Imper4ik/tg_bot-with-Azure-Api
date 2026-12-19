@@ -1,6 +1,6 @@
 # Tłumacz tekstu i mowy w Telegramie
 
-Bot w Pythonie korzysta z aiogram 3, Azure Translator i Azure Speech. Domyślnie rozmawia po polsku. Za pomocą /language można przełączyć menu na angielski lub rosyjski. Język menu jest niezależny od języka nagrania i tłumaczenia.
+Bot w Pythonie korzysta z aiogram 3, Azure Translator i Azure Speech. Domyślnie rozmawia po polsku. Menu działa po polsku, angielsku, rosyjsku, ukraińsku, niemiecku, chińsku, francusku i hiszpańsku. Aby je zmienić, wybierz 🌐 lub wyślij /language. Język menu jest niezależny od języka nagrania i tłumaczenia.
 
 ## Uruchomienie w PyCharm
 
@@ -32,22 +32,33 @@ Działają też starsze nazwy telegram_bot_token, azure_translate_key, azure_tra
 | /audio | Wybierz język nagrania oraz język docelowy. Bot zwróci transkrypcję i tłumaczenie. |
 | /speak | Wybierz język i głos lektora, a następnie wpisz tekst. Bot wyśle wiadomość głosową. |
 | /dub | Wybierz język nagrania, język tłumaczenia i głos lektora. Wyślij nagranie, aby otrzymać oba teksty i wiadomość głosową. |
-| /language | Zmień język menu. |
+| /language | Wybierz język menu lub podaj kod, np. `/language de`. |
+| /back | Wróć do poprzedniego kroku. Przycisk „↩ Wstecz” działa tak samo. |
 | /start, /cancel | Wróć do menu głównego. Polecenie nie cofnie żądania, które już trafiło do Azure. |
 | /help, /show, /links | Wyświetl pomoc, profil lub linki. |
+
+### Wybór języka i zmiana decyzji
+
+Na pierwszej stronie znajdziesz polski, rosyjski, angielski, ukraiński, niemiecki, chiński, francuski i hiszpański. Przycisk „Kolejne ›” otwiera następną stronę. Na każdej stronie możesz wpisać nazwę w dowolnym języku menu albo kod, np. `de`, `zh`, `fr` lub `es`.
+
+Przed wysłaniem nagrania sprawdź kierunek przekładu i głos. Przykładowo po wybraniu /dub, „Niemiecki”, „Chiński” i „Xiaoxiao” bot pokaże „Niemiecki → Chiński · Xiaoxiao”. Pierwsze naciśnięcie „↩ Wstecz” pozwoli zmienić głos, a drugie język docelowy. Bot pamięta stronę, z której wybrano język.
 
 ### Jak porównać głosy
 
 Wybierz /speak i „Polski”. Naciśnij „▶ Agnieszka”, a potem „▶ Zofia”. Usłyszysz tę samą krótką wypowiedź z pytaniem. Aby odczytać własny tekst, wybierz imię bez ▶. W /dub próbka jest w języku tłumaczenia. Próbki, odczyt tekstu i tłumaczenia trafiają do czatu jako wiadomości głosowe przez [sendVoice](https://core.telegram.org/bots/api#sendvoice). Bot zachowuje MP3 mono 24 kHz, 160 kb/s bez ponownego kodowania. Dzięki temu nowe nagrania nie trafiają do kolejki odtwarzacza muzyki. Odtwarzaniem kolejnych wiadomości głosowych steruje aplikacja Telegram.
 
-Do polskich głosów dołączyła Agnieszka, a do rosyjskich Dariya. Aby dodać głosy HD, sprawdź [dostępność MAI-Voice-2.1](https://learn.microsoft.com/azure/ai-services/speech-service/mai-voices) i [cennik Azure Speech](https://azure.microsoft.com/pricing/details/speech/) dla swojego zasobu. Ustaw `AZURE_HD_VOICES=true` w pliku .env i uruchom bota ponownie. W menu najpierw pojawią się głosy HD, a pod nimi standardowe. W /dub listę głosów określa język tłumaczenia.
+Bot oferuje po co najmniej dwa standardowe głosy dla każdego z 40 języków. Dla 23 języków katalog zawiera też opcjonalne głosy HD. Aby dodać głosy HD, sprawdź [dostępność MAI-Voice-2.1](https://learn.microsoft.com/azure/ai-services/speech-service/mai-voices) i [cennik Azure Speech](https://azure.microsoft.com/pricing/details/speech/) dla swojego zasobu. Ustaw `AZURE_HD_VOICES=true` w pliku .env i uruchom bota ponownie. W menu najpierw pojawią się głosy HD, a pod nimi standardowe. W /dub listę głosów określa język tłumaczenia.
 
-| Język odczytu | Pierwsze dwa głosy HD | Pozostałe głosy HD |
+| Język na pierwszej stronie | Głosy standardowe | Głosy HD |
 | --- | --- | --- |
-| Polski | Harper, Grant | — |
-| Rosyjski | Masha, Lev | — |
-| Angielski (USA) | Olivia, Ethan | Harper, Grant |
-| Niemiecki | Mia, Klaus | Harper, Grant |
+| Polski | Agnieszka, Zofia, Marek | Harper, Grant |
+| Rosyjski | Dariya, Svetlana, Dmitry | Masha, Lev |
+| Angielski (USA) | Jenny, Guy | Olivia, Ethan, Harper, Grant |
+| Ukraiński | Polina, Ostap | — |
+| Niemiecki | Katja, Conrad | Mia, Klaus, Harper, Grant |
+| Chiński (mandaryński) | Xiaoxiao, Yunxi | Lan, Wei |
+| Francuski | Denise, Henri | Soleil, Marc |
+| Hiszpański (Hiszpania) | Elvira, Alvaro | Marta |
 
 Bot pozostawia dobór intonacji modelowi. Podczas odsłuchu zwróć uwagę na pauzy i brzmienie pytania na końcu próbki.
 
@@ -55,11 +66,11 @@ Pierwsza synteza próbki dla danego głosu i języka może być płatna. Bot prz
 
 ### Przykład prezentacji
 
-Wybierz „Przetłumacz i odczytaj”, „Angielski”, „Polski” i „Zofia”. Nagraj zdanie „The meeting starts at ten.”. Sprawdź transkrypcję, polski przekład i wiadomość głosową z tłumaczeniem. W demonstracji offline przykładowy przekład brzmi „Spotkanie zaczyna się o dziesiątej.”. Rzeczywista odpowiedź Azure może się różnić.
+Wybierz „Nagranie → tłumaczenie z głosem”, „Angielski”, „Polski” i „Zofia”. Nagraj zdanie „The meeting starts at ten.”. Sprawdź transkrypcję, polski przekład i wiadomość głosową z tłumaczeniem. W demonstracji offline przykładowy przekład brzmi „Spotkanie zaczyna się o dziesiątej.”. Rzeczywista odpowiedź Azure może się różnić.
 
 ## Zakres działania
 
-- Bot obsługuje nagrania i syntezę w językach polskim, angielskim, niemieckim i rosyjskim. Tłumaczenie tekstowe ma też cztery dodatkowe języki docelowe – ukraiński, hiszpański, francuski i włoski.
+- Bot oferuje 40 języków tłumaczenia, rozpoznawania mowy i syntezy. [Katalog języków](app/languages.py) zawiera kody [Translatora](https://learn.microsoft.com/azure/ai-services/translator/language-support), warianty regionalne [Azure Speech](https://learn.microsoft.com/azure/ai-services/speech-service/language-support), głosy i teksty próbek. Dla chińskiego bot używa pisma uproszczonego (`zh-Hans`) i mandaryńskiego (`zh-CN`).
 - Wyślij krótką wypowiedź jako wiadomość głosową lub plik audio do 60 sekund i 8 MB. FFmpeg konwertuje dźwięk do WAV PCM 16 kHz mono. Interfejs krótkich nagrań może zakończyć rozpoznawanie po dłuższej ciszy.
 - Maksymalna długość tekstu do syntezy to 3000 znaków. Gdy przekład przekracza ten limit, bot wyświetla go w całości bez nagrania.
 - Limit na użytkownika wynosi 10 prób przetwarzania na minutę. Nawigacja nie zużywa limitu.
@@ -67,6 +78,6 @@ Wybierz „Przetłumacz i odczytaj”, „Angielski”, „Polski” i „Zofia�
 
 ## Testy
 
-Uruchom `python -m unittest discover -v`. Testy wymagają FFmpeg i zależności z requirements.txt. Sprawdzają przebieg rozmowy, obsługę błędów, niezależność czatów, format żądań i konwersję OGG/Opus. Testy zastępują połączenia zewnętrzne odpowiedziami testowymi.
+Uruchom `python -m unittest discover -v`. Testy wymagają FFmpeg i zależności z requirements.txt. Sprawdzają dostępność 40 języków w ośmiu wersjach menu, powrót do poprzednich kroków, przebieg rozmowy, obsługę błędów, niezależność czatów, format żądań i konwersję OGG/Opus. Testy zastępują połączenia zewnętrzne odpowiedziami testowymi.
 
 Po konfiguracji wykonaj także próbę w Telegramie z prawdziwym nagraniem. Sprawdź polskie znaki i przetestuj /cancel w trakcie wyboru głosu. Wygeneruj dwie różne wypowiedzi. Odtwórz najnowszą i sprawdź, czy po jej zakończeniu Telegram nie wraca do poprzedniego utworu.
