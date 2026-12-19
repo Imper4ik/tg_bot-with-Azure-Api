@@ -33,9 +33,23 @@ Działają też starsze nazwy telegram_bot_token, azure_translate_key, azure_tra
 | /speak | Wybierz język i głos lektora, a następnie wpisz tekst. Bot wyśle wiadomość głosową. |
 | /dub | Wybierz język nagrania, język tłumaczenia i głos lektora. Wyślij nagranie, aby otrzymać oba teksty i wiadomość głosową. |
 | /language | Wybierz język menu lub podaj kod, np. `/language de`. |
+| /favorites | Otwórz własne skróty z zapisanymi językami i głosami. |
 | /back | Wróć do poprzedniego kroku. Przycisk „↩ Wstecz” działa tak samo. |
 | /start, /cancel | Wróć do menu głównego. Polecenie nie cofnie żądania, które już trafiło do Azure. |
 | /help, /show, /links | Wyświetl pomoc, profil lub linki. |
+
+### Szybki start w prywatnym czacie
+
+- Wyślij tekst od razu, a potem wybierz język tłumaczenia. Przykładowo po wysłaniu „Guten Morgen” naciśnij „🇫🇷 Francuski”. Kolejne zdanie możesz wysłać bez ponownego wybierania języka.
+- Wyślij nagranie i wybierz 🎙 transkrypcję, 📄 przekład pisemny albo 🗣 przekład z głosem. Bot pobierze nagranie po ostatnim wyborze. Na dokończenie wyboru masz 5 minut. W tym czasie bot trzyma w pamięci tekst lub identyfikator nagrania z jego rozmiarem i długością.
+- Po wyniku wyślij kolejny tekst albo nagranie tego samego typu, aby użyć tych samych ustawień. Przycisk 🔁 pokazuje aktywne ustawienia i prosi o nową wiadomość. Nie wysyła ponownie poprzedniej treści. „🏠 Menu” kończy ten tryb.
+- „⇄ Zamień języki” odwraca kierunek kolejnego przekładu. Dla tekstu opcja pojawia się, gdy Translator wykryje obsługiwany język inny niż docelowy. W trybie /dub wybierz głos w nowym języku docelowym.
+
+### Ulubione
+
+Po otrzymaniu wyniku wybierz „⭐ Zapisz”. W „⭐ Ulubione” możesz otworzyć jeden z pięciu zapisanych wariantów lub usunąć go przyciskiem ✕ obok wpisu. Przy automatycznym rozpoznawaniu języka tekstu skrót zachowuje tryb automatyczny. Jeśli zapisany głos HD jest wyłączony, bot poprosi o wybór innego głosu.
+
+Plik `.favorites.sqlite3` powstaje w katalogu projektu przy pierwszym użyciu funkcji ulubionych. Wymaga prawa zapisu. Zawiera identyfikatory bota i użytkownika oraz zapisany tryb, języki i głos. Treści wiadomości, nagrania i ich identyfikatory nie trafiają do bazy. Plik jest wykluczony z Git. Po restarcie skróty pozostają dostępne, jeśli aplikacja ma trwały dysk.
 
 ### Wybór języka i zmiana decyzji
 
@@ -47,7 +61,7 @@ Przed wysłaniem nagrania sprawdź kierunek przekładu i głos. Przykładowo po 
 
 Wybierz /speak i „Polski”. Naciśnij „▶ Agnieszka”, a potem „▶ Zofia”. Usłyszysz tę samą krótką wypowiedź z pytaniem. Aby odczytać własny tekst, wybierz imię bez ▶. W /dub próbka jest w języku tłumaczenia. Próbki, odczyt tekstu i tłumaczenia trafiają do czatu jako wiadomości głosowe przez [sendVoice](https://core.telegram.org/bots/api#sendvoice). Bot zachowuje MP3 mono 24 kHz, 160 kb/s bez ponownego kodowania. Dzięki temu nowe nagrania nie trafiają do kolejki odtwarzacza muzyki. Odtwarzaniem kolejnych wiadomości głosowych steruje aplikacja Telegram.
 
-Bot oferuje po co najmniej dwa standardowe głosy dla każdego z 40 języków. Dla 23 języków katalog zawiera też opcjonalne głosy HD. Aby dodać głosy HD, sprawdź [dostępność MAI-Voice-2.1](https://learn.microsoft.com/azure/ai-services/speech-service/mai-voices) i [cennik Azure Speech](https://azure.microsoft.com/pricing/details/speech/) dla swojego zasobu. Ustaw `AZURE_HD_VOICES=true` w pliku .env i uruchom bota ponownie. W menu najpierw pojawią się głosy HD, a pod nimi standardowe. W /dub listę głosów określa język tłumaczenia.
+Bot oferuje co najmniej dwa standardowe głosy dla każdego z 40 języków. Dla 23 języków katalog zawiera też opcjonalne głosy HD. Aby dodać głosy HD, sprawdź [dostępność MAI-Voice-2.1](https://learn.microsoft.com/azure/ai-services/speech-service/mai-voices) i [cennik Azure Speech](https://azure.microsoft.com/pricing/details/speech/) dla swojego zasobu. Ustaw `AZURE_HD_VOICES=true` w pliku .env i uruchom bota ponownie. W menu najpierw pojawią się głosy HD, a pod nimi standardowe. W /dub listę głosów określa język tłumaczenia.
 
 | Język na pierwszej stronie | Głosy standardowe | Głosy HD |
 | --- | --- | --- |

@@ -12,6 +12,7 @@ from app.languages import INTERFACES, LANGUAGES
 from app.messages import COPY
 from app.text_into_speech import available_voices
 
+ICONS = {"translate": "📝", "speak": "🔊", "listen": "🎙", "audio": "📄", "dub": "🗣"}
 PREVIEW = "▶ "
 PAGE_SIZE = 8
 LANGUAGE_STEPS = {"source", "spoken", "target"}
@@ -43,7 +44,14 @@ LEGACY_BUTTONS = {
     "Help": "help",
     "Помощь": "help",
 }
-ROWS = (("translate", "speak"), ("listen",), ("audio",), ("dub",), ("language", "help"))
+ROWS = (
+    ("translate", "speak"),
+    ("listen",),
+    ("audio",),
+    ("dub",),
+    ("favorites",),
+    ("language", "help"),
+)
 COMMANDS = (
     "start",
     "translate",
@@ -52,6 +60,7 @@ COMMANDS = (
     "dub",
     "speak",
     "language",
+    "favorites",
     "help",
     "cancel",
 )
@@ -80,15 +89,30 @@ def commands(ui):
     return [BotCommand(command=c, description=label(c, ui)) for c in COMMANDS]
 
 
-def keyboard(rows):
+def action_button(action, ui):
+    name = label(action, ui)
+    return f"{ICONS[action]} {name}" if action in ICONS else name
+
+
+def flag(code):
+    country = LANGUAGES[code].locale.split("-")[-1]
+    return "".join(chr(ord("🇦") + ord(c) - ord("A")) for c in country)
+
+
+def language_button(code, ui):
+    return f"{flag(code)} {LANGUAGES[code].name(ui)}"
+
+
+def keyboard(rows, placeholder=None):
     return ReplyKeyboardMarkup(
         keyboard=[[KeyboardButton(text=t) for t in row] for row in rows],
         resize_keyboard=True,
+        input_field_placeholder=placeholder,
     )
 
 
 def menu(ui):
-    return keyboard([[label(k, ui) for k in row] for row in ROWS])
+    return keyboard([[action_button(k, ui) for k in row] for row in ROWS])
 
 
 def choices(step, ui, data):
@@ -101,8 +125,8 @@ def choices(step, ui, data):
         return {v: v for v in voices}
     if step in LANGUAGE_STEPS:
         return {
-            code: language.name(ui)
-            for code, language in LANGUAGES.items()
+            code: language_button(code, ui)
+            for code in LANGUAGES
             if step != "target" or code != data.get("source")
         }
     return {}
@@ -111,6 +135,8 @@ def choices(step, ui, data):
 def language_code(value):
     """Przyjmuj nazwę w każdym języku menu, skrót lub pełny kod usługi."""
     text = value.strip().casefold()
+    if len(text) > 2 and all("🇦" <= c <= "🇿" for c in text[:2]):
+        text = text[2:].strip()
     for code, lang in LANGUAGES.items():
         aliases = (code, lang.locale, lang.locale[:2], *lang.names)
         if any(text == name.casefold() for name in aliases):
@@ -128,20 +154,23 @@ def instruction(step, ui, data):
     flow = FLOWS[action]
     lines = [f"{flow.index(step) + 1}/{len(flow)} · {label(action, ui)}"]
     selected = [LANGUAGES[data[k]].name(ui) for k in ("source", "target") if k in data]
-    if selected and action == "translate":
+    if selected and action == "translate" and "source" not in data:
         selected.insert(0, label("auto", ui))
     if selected:
         route = " → ".join(selected)
         if "voice" in data:
             route += " · " + data["voice"]
         lines.append(route)
-    lines.extend(["", label(step, ui)])
+    hint = "fixed_input" if step == "send" and "source" in data else step
+    lines.extend(["", label(hint, ui)])
     if step in LANGUAGE_STEPS:
         lines.append(
             label("page", ui).format(
                 page=data.get("page", 0) + 1, pages=pages(step, data)
             )
         )
+    if data.get("pending"):
+        lines.append(label("pending", ui))
     return "\n".join(lines)
 
 
@@ -162,7 +191,52 @@ def options(step, ui, data):
                 paging.append(label("next", ui))
             if paging:
                 rows.append(paging)
+    if (
+        data["action"] in ("audio", "dub", "translate")
+        and reversible(data)
+        and not data.get("pending")
+    ):
+        rows.append([label("swap", ui)])
     controls = [label("cancel", ui)]
-    if step != FLOWS[data["action"]][0]:
+    if step != FLOWS[data["action"]][0] or (step == "source" and data.get("pending")):
         controls.insert(0, label("back", ui))
     return keyboard(rows + [controls])
+
+
+def incoming_audio(ui):
+    return keyboard(
+        [[action_button(key, ui)] for key in ("listen", "audio", "dub")]
+        + [[label("cancel", ui)]]
+    )
+
+
+def summary(data):
+    codes = [data[k] for k in ("source", "target") if k in data]
+    parts = [f"{flag(code)} {code[:2].upper()}" for code in codes]
+    if data["action"] == "translate" and "source" not in data:
+        parts.insert(0, "🌐")
+    voice = " · " + data["voice"] if data.get("voice") else ""
+    return ICONS[data["action"]] + " " + " → ".join(parts) + voice
+
+
+def again(data):
+    if data.get("detected") in LANGUAGES and "source" not in data:
+        return "🔁 " + summary({**data, "source": data["detected"]})
+    return "🔁 " + summary(data)
+
+
+def reversible(data):
+    source = data.get("source") or data.get("detected")
+    return source in LANGUAGES and data.get("target") and source != data["target"]
+
+
+def after(ui, data):
+    controls = [label("favorites" if data.get("saved") else "save", ui)]
+    if reversible(data):
+        controls.insert(0, label("swap", ui))
+    return keyboard([[again(data)], controls, [label("home", ui)]], label("again", ui))
+
+
+def favorite_rows(items, ui):
+    rows = [[summary(item), f"✕ {i}"] for i, item in enumerate(items, 1)]
+    return keyboard([*rows, [label("home", ui)]])

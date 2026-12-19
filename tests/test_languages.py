@@ -91,14 +91,14 @@ class Menus(unittest.IsolatedAsyncioTestCase):
                 self.assertIsInstance(commands, SetMyCommands)
                 self.assertEqual(commands.commands, kb.commands(ui))
                 self.assertEqual(welcome.text, kb.label("welcome", ui))
-                self.assertEqual(len(set(buttons(welcome.reply_markup))), 7)
+                self.assertEqual(len(set(buttons(welcome.reply_markup))), 8)
                 for key in ("translate", "speak", "listen", "audio", "dub"):
-                    prompt = await self.sequence(kb.label(key, ui))
+                    prompt = await self.sequence(kb.action_button(key, ui))
                     self.assertIn(kb.label(key, ui), prompt.text)
                     self.assertIn("1/5", prompt.text)
                     for code in ("de", "zh-Hans", "fr", "es"):
                         self.assertIn(
-                            LANGUAGES[code].name(ui), buttons(prompt.reply_markup)
+                            kb.language_button(code, ui), buttons(prompt.reply_markup)
                         )
                     await self.sequence(kb.label("cancel", ui))
         self.demo.azure.translate.assert_not_awaited()
@@ -113,7 +113,7 @@ class Menus(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(" · Elsa", voice_menu.text)
         second_page = await self.sequence("/back")
         self.assertIn("2/5", second_page.text)
-        self.assertIn("Итальянский", buttons(second_page.reply_markup))
+        self.assertIn("🇮🇹 Итальянский", buttons(second_page.reply_markup))
         first = await self.sequence("‹ Предыдущие")
         self.assertIn("1/5", first.text)
         await self.sequence("Español", "Elvira", "Buenos días")
@@ -138,7 +138,7 @@ class Menus(unittest.IsolatedAsyncioTestCase):
     async def test_mandarin_codes_and_same_language_hint(self):
         msg = await self.sequence("/language", "简体中文", "/audio", "zh-CN", "zh")
         self.assertIn(kb.label("same", "zh"), msg.text)
-        self.assertNotIn("中文", buttons(msg.reply_markup))
+        self.assertNotIn("🇨🇳 中文", buttons(msg.reply_markup))
         await self.sequence("德语")
         with patch("app.handlers.to_wav", return_value=b"wav"):
             await self.demo.send(voice=CLIP)

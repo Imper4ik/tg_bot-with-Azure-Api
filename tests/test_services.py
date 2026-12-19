@@ -13,7 +13,7 @@ import azure.cognitiveservices.speech as speechsdk
 from app.audio import InvalidAudio, to_wav
 from app.config import Settings
 from app.text_into_speech import SAMPLES, TextToSpeech
-from app.translate_text import Azure, NoSpeech, ServiceError
+from app.translate_text import Azure, NoSpeech, ServiceError, Translation
 from demo import sample_wav
 
 
@@ -72,9 +72,14 @@ class CloudTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_single_request(self):
         self.response.json.return_value = [
-            {"translations": [{"to": "pl", "text": "Cześć"}]}
+            {
+                "translations": [{"to": "pl", "text": "Cześć"}],
+                "detectedLanguage": {"language": "en", "score": 1},
+            }
         ]
-        self.assertEqual(await self.azure.translate("Hi", "pl"), "Cześć")
+        self.assertEqual(
+            await self.azure.translate("Hi", "pl"), Translation("Cześć", "en")
+        )
         self.http.post.assert_called_once()
         opt = self.http.post.call_args.kwargs
         self.assertNotIn("from", opt["params"])
@@ -82,7 +87,10 @@ class CloudTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_known_source(self):
         self.response.json.return_value = [
-            {"translations": [{"to": "pl", "text": "Cześć"}]}
+            {
+                "translations": [{"to": "pl", "text": "Cześć"}],
+                "detectedLanguage": {"language": "en", "score": 1},
+            }
         ]
         await self.azure.translate("Hi", "pl", "en")
         self.assertEqual(self.http.post.call_args.kwargs["params"]["from"], "en")
