@@ -2,7 +2,7 @@ import asyncio
 import unittest
 from unittest.mock import patch
 
-from aiogram.methods import GetFile, SendAudio, SendMessage
+from aiogram.methods import GetFile, SendAudio, SendMessage, SendVoice
 
 from app.handlers import RateLimit
 from app.keyboards import COPY, INTERFACES
@@ -110,8 +110,23 @@ class DialogTest(unittest.IsolatedAsyncioTestCase):
         self.demo.tts.synthesize.assert_not_awaited()
         response = await self.sequence("Łódź")
         self.demo.tts.synthesize.assert_awaited_once_with("Łódź", "pl", "Marek")
-        self.assertIsInstance(response, SendAudio)
-        self.assertEqual(response.audio.data, b"demo")
+        self.assertIsInstance(response, SendVoice)
+        self.assertEqual(response.voice.data, b"demo")
+
+    async def test_repeated_playback_uses_voice_messages_outside_music_queue(self):
+        self.demo.tts.synthesize.side_effect = [b"first", b"second"]
+        for text, expected in (("Raz", b"first"), ("Dwa", b"second")):
+            await self.sequence("/speak", "pl", "▶ Marek", "Marek")
+            result = await self.send(text)
+            self.assertEqual(len(result), 1)
+            self.assertIsInstance(result[0], SendVoice)
+            self.assertEqual(result[0].voice.data, expected)
+        sent = self.demo.session.sent
+        self.assertFalse(any(isinstance(m, SendAudio) for m in sent))
+        self.assertEqual(
+            [m.voice.data for m in sent if isinstance(m, SendVoice)],
+            [b"sample", b"first", b"sample", b"second"],
+        )
 
     async def test_preview_keeps_voice_menu_and_blocks_disabled_hd(self):
         menu = await self.sequence("/speak", "pl")
@@ -121,8 +136,9 @@ class DialogTest(unittest.IsolatedAsyncioTestCase):
         await self.sequence("▶ Harper HD", "Harper HD", "▶ Guy")
         self.demo.tts.preview.assert_not_awaited()
         sample = await self.sequence("▶ Agnieszka")
-        self.assertIsInstance(sample, SendAudio)
-        self.assertEqual(sample.audio.data, b"sample")
+        self.assertIsInstance(sample, SendVoice)
+        self.assertEqual(sample.voice.data, b"sample")
+        self.assertIn("Agnieszka", sample.caption)
         self.assertEqual(sample.reply_markup, menu.reply_markup)
         self.demo.tts.preview.assert_awaited_once_with("pl", "Agnieszka")
         await self.sequence("▶ Marek", "Agnieszka", "Dzień dobry!")
@@ -164,7 +180,7 @@ class DialogTest(unittest.IsolatedAsyncioTestCase):
                 )
                 for name in (first, second):
                     sample = await self.sequence("▶ " + name, user=user)
-                    self.assertIsInstance(sample, SendAudio)
+                    self.assertIsInstance(sample, SendVoice)
                     self.demo.tts.preview.assert_awaited_with(lang, name)
                 await self.sequence(second, "Test", user=user)
                 self.demo.tts.synthesize.assert_awaited_with("Test", lang, second)
@@ -224,7 +240,9 @@ class DubbingTest(unittest.IsolatedAsyncioTestCase):
     async def test_target_voice(self):
         result = await self.demo.send(voice=CLIP)
         self.demo.tts.synthesize.assert_awaited_once_with(TRANSLATION, "pl", "Marek")
-        self.assertIsInstance(result[-1], SendAudio)
+        self.assertIsInstance(result[-1], SendVoice)
+        self.assertEqual(result[-1].voice.data, b"demo")
+        self.assertFalse(any(isinstance(m, SendAudio) for m in result))
 
     async def test_tts_failure_preserves_translation(self):
         self.demo.tts.synthesize.side_effect = ServiceError

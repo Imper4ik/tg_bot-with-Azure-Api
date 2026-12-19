@@ -163,7 +163,7 @@ async def process(message, data, step, azure, tts):
     ui = data["ui"]
     if step == "read":
         audio = await tts.synthesize(message.text, data["source"], data["voice"])
-        await message.answer_audio(
+        await message.answer_voice(
             BufferedInputFile(audio, filename="lektura.mp3"), reply_markup=kb.menu(ui)
         )
         return
@@ -188,7 +188,7 @@ async def process(message, data, step, azure, tts):
     if len(result) > MAX_TEXT:
         return await message.answer(label("too_long", ui), reply_markup=kb.menu(ui))
     audio = await tts.synthesize(result, data["target"], data["voice"])
-    await message.answer_audio(
+    await message.answer_voice(
         BufferedInputFile(audio, filename="tlumaczenie.mp3"), reply_markup=kb.menu(ui)
     )
 
@@ -228,10 +228,9 @@ def create_router():
             language = data.get("target", data["source"])
             try:
                 sample = await tts.preview(language, name)
-                return await message.answer_audio(
+                return await message.answer_voice(
                     BufferedInputFile(sample, filename="preview.mp3"),
-                    title=name,
-                    caption=label("voice", ui),
+                    caption=f"{name}\n{label('voice', ui)}",
                     reply_markup=kb.options(step, ui, data),
                 )
             except (ServiceError, OSError, ValueError, TelegramAPIError):
