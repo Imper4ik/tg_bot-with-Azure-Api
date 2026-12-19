@@ -22,6 +22,12 @@ VOICES = {
         "Dmitry": "ru-RU-DmitryNeural",
     },
 }
+HD_NAMES = {
+    "pl": ("Harper", "Grant"),
+    "ru": ("Masha", "Lev"),
+    "en": ("Olivia", "Ethan", "Harper", "Grant"),
+    "de": ("Mia", "Klaus", "Harper", "Grant"),
+}
 MAX_TEXT = 3000
 SAMPLES = {
     "pl": "Cześć! Masz chwilę? Może pójdziemy dziś na spacer nad Wisłę?",
@@ -32,11 +38,11 @@ SAMPLES = {
 
 
 def available_voices(language: str, enable_hd: bool) -> dict[str, str]:
-    voices = VOICES.get(language, {}).copy()
-    if voices and enable_hd:
-        names = ("Masha", "Lev") if language == "ru" else ("Harper", "Grant")
-        for name in names:
+    voices = {}
+    if enable_hd:
+        for name in HD_NAMES.get(language, ()):
             voices[f"{name} HD"] = f"{LOCALES[language]}-{name}:MAI-Voice-2.1"
+    voices.update(VOICES.get(language, {}))
     return voices
 
 

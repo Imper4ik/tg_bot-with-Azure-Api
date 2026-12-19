@@ -173,6 +173,10 @@ class CloudTest(unittest.IsolatedAsyncioTestCase):
             ("ru", "ru-RU", "Lev"),
             ("en", "en-US", "Grant"),
             ("de", "de-DE", "Harper"),
+            ("de", "de-DE", "Mia"),
+            ("de", "de-DE", "Klaus"),
+            ("en", "en-US", "Olivia"),
+            ("en", "en-US", "Ethan"),
         ):
             self.assertEqual(await tts.synthesize(text, lang, name + " HD"), b"audio")
             root = ET.fromstring(ssml.call_args.args[0])

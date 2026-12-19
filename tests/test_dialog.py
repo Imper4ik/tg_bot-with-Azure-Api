@@ -144,6 +144,31 @@ class DialogTest(unittest.IsolatedAsyncioTestCase):
             TRANSLATION, "pl", "Harper HD"
         )
 
+    async def test_hd_previews_and_selection_for_all_languages(self):
+        self.demo.tts.settings.enable_hd = True
+        for user, (lang, first, second) in enumerate(
+            (
+                ("pl", "Harper HD", "Grant HD"),
+                ("ru", "Masha HD", "Lev HD"),
+                ("en", "Olivia HD", "Ethan HD"),
+                ("de", "Mia HD", "Klaus HD"),
+            ),
+            start=1,
+        ):
+            with self.subTest(lang=lang):
+                menu = await self.sequence("/speak", lang, user=user)
+                rows = menu.reply_markup.keyboard
+                self.assertEqual(
+                    [[btn.text for btn in row] for row in rows[:2]],
+                    [[name, "▶ " + name] for name in (first, second)],
+                )
+                for name in (first, second):
+                    sample = await self.sequence("▶ " + name, user=user)
+                    self.assertIsInstance(sample, SendAudio)
+                    self.demo.tts.preview.assert_awaited_with(lang, name)
+                await self.sequence(second, "Test", user=user)
+                self.demo.tts.synthesize.assert_awaited_with("Test", lang, second)
+
     async def test_preview_failure_allows_another_voice(self):
         self.demo.tts.settings.enable_hd = True
         self.demo.tts.preview.side_effect = ServiceError("SECRET")

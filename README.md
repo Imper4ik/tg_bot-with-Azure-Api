@@ -40,7 +40,16 @@ Działają też starsze nazwy telegram_bot_token, azure_translate_key, azure_tra
 
 Wybierz /speak i „Polski”. Naciśnij „▶ Agnieszka”, a potem „▶ Zofia”. Usłyszysz tę samą krótką wypowiedź z pytaniem. Aby odczytać własny tekst, wybierz imię bez ▶. W /dub próbka jest w języku tłumaczenia. Bot wysyła MP3 mono 24 kHz, 160 kb/s.
 
-Do polskich głosów dołączyła Agnieszka, a do rosyjskich Dariya. Aby dodać głosy HD, sprawdź [dostępność MAI-Voice-2.1](https://learn.microsoft.com/azure/ai-services/speech-service/mai-voices) i [cennik Azure Speech](https://azure.microsoft.com/pricing/details/speech/) dla swojego zasobu. Ustaw `AZURE_HD_VOICES=true` w pliku .env i uruchom bota ponownie. Dla języka polskiego, angielskiego i niemieckiego pojawią się Harper HD i Grant HD, a dla rosyjskiego Masha HD i Lev HD.
+Do polskich głosów dołączyła Agnieszka, a do rosyjskich Dariya. Aby dodać głosy HD, sprawdź [dostępność MAI-Voice-2.1](https://learn.microsoft.com/azure/ai-services/speech-service/mai-voices) i [cennik Azure Speech](https://azure.microsoft.com/pricing/details/speech/) dla swojego zasobu. Ustaw `AZURE_HD_VOICES=true` w pliku .env i uruchom bota ponownie. W menu najpierw pojawią się głosy HD, a pod nimi standardowe. W /dub listę głosów określa język tłumaczenia.
+
+| Język odczytu | Pierwsze dwa głosy HD | Pozostałe głosy HD |
+| --- | --- | --- |
+| Polski | Harper, Grant | — |
+| Rosyjski | Masha, Lev | — |
+| Angielski (USA) | Olivia, Ethan | Harper, Grant |
+| Niemiecki | Mia, Klaus | Harper, Grant |
+
+Bot pozostawia dobór intonacji modelowi. Podczas odsłuchu zwróć uwagę na pauzy i brzmienie pytania na końcu próbki.
 
 Pierwsza synteza próbki dla danego głosu i języka może być płatna. Bot przechowuje gotową próbkę w pamięci do restartu. Każdy odsłuch wlicza się do limitu użytkownika. Bot nie przechowuje w tej pamięci tekstów ani nagrań użytkowników. Jeśli głos jest niedostępny, możesz wybrać inny bez automatycznego ponowienia płatnej syntezy.
 
