@@ -91,8 +91,8 @@ class Menus(unittest.IsolatedAsyncioTestCase):
                 self.assertIsInstance(commands, SetMyCommands)
                 self.assertEqual(commands.commands, kb.commands(ui))
                 self.assertEqual(welcome.text, kb.label("welcome", ui))
-                self.assertEqual(len(set(buttons(welcome.reply_markup))), 8)
-                for key in ("translate", "speak", "listen", "audio", "dub"):
+                self.assertEqual(len(set(buttons(welcome.reply_markup))), 9)
+                for key in ("translate", "textdub", "speak", "listen", "audio", "dub"):
                     prompt = await self.sequence(kb.action_button(key, ui))
                     self.assertIn(kb.label(key, ui), prompt.text)
                     self.assertIn("1/5", prompt.text)
