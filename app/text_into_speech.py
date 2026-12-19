@@ -6,43 +6,23 @@ from xml.etree import ElementTree as ET
 import azure.cognitiveservices.speech as speechsdk
 
 from app.config import Settings
-from app.translate_text import LOCALES, ServiceError
+from app.languages import LANGUAGES
+from app.translate_text import ServiceError
 
-VOICES = {
-    "pl": {
-        "Agnieszka": "pl-PL-AgnieszkaNeural",
-        "Zofia": "pl-PL-ZofiaNeural",
-        "Marek": "pl-PL-MarekNeural",
-    },
-    "en": {"Jenny": "en-US-JennyNeural", "Guy": "en-US-GuyNeural"},
-    "de": {"Katja": "de-DE-KatjaNeural", "Conrad": "de-DE-ConradNeural"},
-    "ru": {
-        "Dariya": "ru-RU-DariyaNeural",
-        "Svetlana": "ru-RU-SvetlanaNeural",
-        "Dmitry": "ru-RU-DmitryNeural",
-    },
-}
-HD_NAMES = {
-    "pl": ("Harper", "Grant"),
-    "ru": ("Masha", "Lev"),
-    "en": ("Olivia", "Ethan", "Harper", "Grant"),
-    "de": ("Mia", "Klaus", "Harper", "Grant"),
-}
 MAX_TEXT = 3000
-SAMPLES = {
-    "pl": "Cześć! Masz chwilę? Może pójdziemy dziś na spacer nad Wisłę?",
-    "en": "Hi! Got a minute? How about a walk by the river this evening?",
-    "de": "Hallo! Hast du kurz Zeit? Wollen wir heute Abend am Fluss spazieren gehen?",
-    "ru": "Привет! Есть минутка? Может, сегодня вечером прогуляемся у реки?",
-}
+SAMPLES = {code: language.sample for code, language in LANGUAGES.items()}
 
 
 def available_voices(language: str, enable_hd: bool) -> dict[str, str]:
+    entry = LANGUAGES.get(language)
+    if entry is None:
+        return {}
     voices = {}
     if enable_hd:
-        for name in HD_NAMES.get(language, ()):
-            voices[f"{name} HD"] = f"{LOCALES[language]}-{name}:MAI-Voice-2.1"
-    voices.update(VOICES.get(language, {}))
+        for name in entry.hd:
+            voices[f"{name} HD"] = f"{entry.locale}-{name}:MAI-Voice-2.1"
+    for name in entry.voices:
+        voices[name] = f"{entry.locale}-{name}Neural"
     return voices
 
 

@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from pathlib import Path
 
 from aiogram import Bot, Dispatcher
 from aiogram.fsm.storage.memory import SimpleEventIsolation
@@ -12,6 +13,7 @@ from dotenv import load_dotenv
 from app.config import Settings
 from app.handlers import create_router
 from app.keyboards import commands
+from app.shortcuts import Favorites
 from app.text_into_speech import TextToSpeech
 from app.translate_text import Azure
 
@@ -20,7 +22,9 @@ async def main():
     load_dotenv()
     settings = Settings.load()
     dp = Dispatcher(events_isolation=SimpleEventIsolation())
-    dp.include_router(create_router())
+    dp.include_router(
+        create_router(Favorites(Path(__file__).with_name(".favorites.sqlite3")))
+    )
     async with (
         Bot(settings.token) as bot,
         ClientSession(timeout=ClientTimeout(total=40)) as http,

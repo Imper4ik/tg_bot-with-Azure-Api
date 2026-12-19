@@ -8,126 +8,50 @@ from aiogram.types import (
     ReplyKeyboardMarkup,
 )
 
+from app.languages import INTERFACES, LANGUAGES
+from app.messages import COPY
 from app.text_into_speech import available_voices
-from app.translate_text import LOCALES
 
+ICONS = {"translate": "📝", "speak": "🔊", "listen": "🎙", "audio": "📄", "dub": "🗣"}
 PREVIEW = "▶ "
-INTERFACES = {"pl": "Polski", "en": "English", "ru": "Русский"}
-LANGUAGES = {
-    "pl": ("Polski", "Polish", "Польский"),
-    "en": ("Angielski", "English", "Английский"),
-    "de": ("Niemiecki", "German", "Немецкий"),
-    "ru": ("Rosyjski", "Russian", "Русский"),
-    "uk": ("Ukraiński", "Ukrainian", "Украинский"),
-    "es": ("Hiszpański", "Spanish", "Испанский"),
-    "fr": ("Francuski", "French", "Французский"),
-    "it": ("Włoski", "Italian", "Итальянский"),
+PAGE_SIZE = 8
+LANGUAGE_STEPS = {"source", "spoken", "target"}
+FLOWS = {
+    "translate": ("target", "send"),
+    "speak": ("spoken", "voice", "read"),
+    "listen": ("source", "record"),
+    "audio": ("source", "target", "record"),
+    "dub": ("source", "target", "voice", "record"),
+    "language": ("interface",),
 }
-COPY = {
-    "start": ("Menu główne", "Main menu", "Главное меню"),
-    "translate": ("Przetłumacz tekst", "Translate text", "Перевести текст"),
-    "dub": (
-        "Przetłumacz i odczytaj",
-        "Translate audio and read aloud",
-        "Перевести и озвучить",
-    ),
-    "too_long": (
-        "Tłumaczenie przekracza limit 3000 znaków. Odczytaj je w częściach.",
-        "Translation exceeds 3,000 characters. Read it aloud in parts.",
-        "Перевод длиннее 3000 символов. Озвучьте его по частям.",
-    ),
-    "listen": ("Zapisz mowę jako tekst", "Transcribe audio", "Расшифровать речь"),
-    "audio": ("Przetłumacz nagranie", "Translate audio", "Перевести запись"),
-    "speak": ("Odczytaj tekst", "Read aloud", "Озвучить текст"),
-    "language": ("Język menu", "Menu language", "Язык меню"),
-    "help": ("Pomoc", "Help", "Помощь"),
-    "cancel": ("Anuluj", "Cancel", "Отмена"),
-    "welcome": (
-        "Co chcesz zrobić? Wybierz opcję poniżej.\n\nBot wysyła tekst i nagrania do usług Microsoft Azure. Pomiń dane poufne.",
-        "Choose an option below.\n\nThe bot sends text and recordings to Microsoft Azure. Avoid sensitive data.",
-        "Выберите действие.\n\nБот отправляет тексты и записи в Microsoft Azure. Не отправляйте конфиденциальные данные.",
-    ),
-    "guide": (
-        "Wybierz funkcję i język przyciskami. Przy tłumaczeniu tekstu bot rozpoznaje język automatycznie. Przy nagraniu wskaż język mówcy.\n/start otwiera menu, /cancel przerywa wybór.\n/show wyświetla profil, /links pokazuje linki.",
-        "Choose a tool and a language. Text translation detects the source automatically. For audio, choose the speaker’s language.\n/start opens the menu. /cancel stops selection.\n/show displays your profile. /links shows links.",
-        "Выберите функцию и язык. При переводе текста бот сам определит исходный язык. Для записи укажите язык говорящего.\n/start открывает меню, /cancel отменяет выбор.\n/show показывает профиль, /links открывает ссылки.",
-    ),
-    "target": (
-        "Na jaki język przetłumaczyć?",
-        "Translate into which language?",
-        "На какой язык перевести?",
-    ),
-    "source": (
-        "W jakim języku jest nagranie?",
-        "Which language is spoken?",
-        "На каком языке запись?",
-    ),
-    "spoken": (
-        "W jakim języku odczytać tekst?",
-        "Which language should I read in?",
-        "На каком языке озвучить текст?",
-    ),
-    "voice": (
-        "Naciśnij ▶ obok imienia, aby posłuchać próbki. Wybierz imię, aby użyć głosu.",
-        "Tap ▶ next to a name to hear a sample. Tap the name to choose the voice.",
-        "Нажмите ▶ рядом с именем, чтобы послушать пример. Нажмите на имя, чтобы выбрать голос.",
-    ),
-    "voice_error": (
-        "Nie udało się odtworzyć próbki. Spróbuj wybrać inny głos.",
-        "Couldn't play the sample. Try a different voice.",
-        "Не удалось воспроизвести пример. Попробуйте другой голос.",
-    ),
-    "interface": (
-        "Wybierz język menu.",
-        "Choose the menu language.",
-        "Выберите язык меню.",
-    ),
-    "send": (
-        "Wyślij tekst do tłumaczenia.",
-        "Send the text to translate.",
-        "Пришлите текст для перевода.",
-    ),
-    "read": (
-        "Wyślij tekst do odczytania. Limit wynosi 3000 znaków.",
-        "Send up to 3,000 characters to read aloud.",
-        "Пришлите текст для озвучки до 3000 символов.",
-    ),
-    "record": (
-        "Wyślij wiadomość głosową lub plik audio do 60 sekund i 8 MB.",
-        "Send a voice message or audio file up to 60 seconds and 8 MB.",
-        "Пришлите голосовое сообщение или аудио до 60 секунд и 8 МБ.",
-    ),
-    "invalid": (
-        "Wybierz jedną z dostępnych opcji.",
-        "Choose one of the available options.",
-        "Выберите один из доступных вариантов.",
-    ),
-    "bad_audio": (
-        "Sprawdź format i długość nagrania. Spróbuj ponownie.",
-        "Check the audio format and length and try again.",
-        "Проверьте формат и длину записи и повторите попытку.",
-    ),
-    "silence": (
-        "Nie rozpoznaję słów. Sprawdź język i nagraj wiadomość ponownie.",
-        "No speech detected. Check the language and record again.",
-        "Речь не распознана. Проверьте язык и повторите запись.",
-    ),
-    "error": (
-        "Usługa jest chwilowo niedostępna. Spróbuj ponownie później.",
-        "Service unavailable. Try again later.",
-        "Сервис недоступен. Попробуйте позже.",
-    ),
-    "rate": (
-        "Za dużo prób. Odczekaj minutę.",
-        "Too many attempts. Wait a minute.",
-        "Слишком много попыток. Подождите минуту.",
-    ),
-    "transcript": ("Transkrypcja", "Transcript", "Расшифровка"),
-    "translation": ("Tłumaczenie", "Translation", "Перевод"),
-    "links": ("Przydatne linki", "Useful links", "Полезные ссылки"),
-    "profile": ("Imię", "Name", "Имя"),
+# Poprzednie klawiatury mogą pozostać w czacie po aktualizacji.
+LEGACY_BUTTONS = {
+    "Przetłumacz tekst": "translate",
+    "Odczytaj tekst": "speak",
+    "Zapisz mowę jako tekst": "listen",
+    "Transcribe audio": "listen",
+    "Расшифровать речь": "listen",
+    "Przetłumacz nagranie": "audio",
+    "Translate audio": "audio",
+    "Перевести запись": "audio",
+    "Przetłumacz i odczytaj": "dub",
+    "Translate audio and read aloud": "dub",
+    "Перевести и озвучить": "dub",
+    "Język menu": "language",
+    "Menu language": "language",
+    "Язык меню": "language",
+    "Pomoc": "help",
+    "Help": "help",
+    "Помощь": "help",
 }
-ROWS = (("translate", "speak"), ("listen",), ("audio",), ("dub",), ("language", "help"))
+ROWS = (
+    ("translate", "speak"),
+    ("listen",),
+    ("audio",),
+    ("dub",),
+    ("favorites",),
+    ("language", "help"),
+)
 COMMANDS = (
     "start",
     "translate",
@@ -136,6 +60,7 @@ COMMANDS = (
     "dub",
     "speak",
     "language",
+    "favorites",
     "help",
     "cancel",
 )
@@ -164,15 +89,30 @@ def commands(ui):
     return [BotCommand(command=c, description=label(c, ui)) for c in COMMANDS]
 
 
-def keyboard(rows):
+def action_button(action, ui):
+    name = label(action, ui)
+    return f"{ICONS[action]} {name}" if action in ICONS else name
+
+
+def flag(code):
+    country = LANGUAGES[code].locale.split("-")[-1]
+    return "".join(chr(ord("🇦") + ord(c) - ord("A")) for c in country)
+
+
+def language_button(code, ui):
+    return f"{flag(code)} {LANGUAGES[code].name(ui)}"
+
+
+def keyboard(rows, placeholder=None):
     return ReplyKeyboardMarkup(
         keyboard=[[KeyboardButton(text=t) for t in row] for row in rows],
         resize_keyboard=True,
+        input_field_placeholder=placeholder,
     )
 
 
 def menu(ui):
-    return keyboard([[label(k, ui) for k in row] for row in ROWS])
+    return keyboard([[action_button(k, ui) for k in row] for row in ROWS])
 
 
 def choices(step, ui, data):
@@ -183,14 +123,55 @@ def choices(step, ui, data):
             data.get("target", data["source"]), data.get("hd", False)
         )
         return {v: v for v in voices}
-    if step in ("spoken", "source", "target"):
-        codes = LANGUAGES if step == "target" and data["action"] != "dub" else LOCALES
+    if step in LANGUAGE_STEPS:
         return {
-            code: LANGUAGES[code][tuple(INTERFACES).index(ui)]
-            for code in codes
+            code: language_button(code, ui)
+            for code in LANGUAGES
             if step != "target" or code != data.get("source")
         }
     return {}
+
+
+def language_code(value):
+    """Przyjmuj nazwę w każdym języku menu, skrót lub pełny kod usługi."""
+    text = value.strip().casefold()
+    if len(text) > 2 and all("🇦" <= c <= "🇿" for c in text[:2]):
+        text = text[2:].strip()
+    for code, lang in LANGUAGES.items():
+        aliases = (code, lang.locale, lang.locale[:2], *lang.names)
+        if any(text == name.casefold() for name in aliases):
+            return code
+    return {"cn": "zh-Hans", "no": "nb", "简体中文": "zh-Hans"}.get(text)
+
+
+def pages(step, data):
+    count = len(LANGUAGES) - int(step == "target" and "source" in data)
+    return (count + PAGE_SIZE - 1) // PAGE_SIZE
+
+
+def instruction(step, ui, data):
+    action = data["action"]
+    flow = FLOWS[action]
+    lines = [f"{flow.index(step) + 1}/{len(flow)} · {label(action, ui)}"]
+    selected = [LANGUAGES[data[k]].name(ui) for k in ("source", "target") if k in data]
+    if selected and action == "translate" and "source" not in data:
+        selected.insert(0, label("auto", ui))
+    if selected:
+        route = " → ".join(selected)
+        if "voice" in data:
+            route += " · " + data["voice"]
+        lines.append(route)
+    hint = "fixed_input" if step == "send" and "source" in data else step
+    lines.extend(["", label(hint, ui)])
+    if step in LANGUAGE_STEPS:
+        lines.append(
+            label("page", ui).format(
+                page=data.get("page", 0) + 1, pages=pages(step, data)
+            )
+        )
+    if data.get("pending"):
+        lines.append(label("pending", ui))
+    return "\n".join(lines)
 
 
 def options(step, ui, data):
@@ -198,5 +179,64 @@ def options(step, ui, data):
     if step == "voice":
         rows = [[name, PREVIEW + name] for name in names]
     else:
+        page = data.get("page", 0)
+        if step in LANGUAGE_STEPS:
+            names = names[page * PAGE_SIZE : (page + 1) * PAGE_SIZE]
         rows = [names[i : i + 2] for i in range(0, len(names), 2)]
-    return keyboard(rows + [[label("cancel", ui)]])
+        if step in LANGUAGE_STEPS:
+            paging = []
+            if page:
+                paging.append(label("prev", ui))
+            if page + 1 < pages(step, data):
+                paging.append(label("next", ui))
+            if paging:
+                rows.append(paging)
+    if (
+        data["action"] in ("audio", "dub", "translate")
+        and reversible(data)
+        and not data.get("pending")
+    ):
+        rows.append([label("swap", ui)])
+    controls = [label("cancel", ui)]
+    if step != FLOWS[data["action"]][0] or (step == "source" and data.get("pending")):
+        controls.insert(0, label("back", ui))
+    return keyboard(rows + [controls])
+
+
+def incoming_audio(ui):
+    return keyboard(
+        [[action_button(key, ui)] for key in ("listen", "audio", "dub")]
+        + [[label("cancel", ui)]]
+    )
+
+
+def summary(data):
+    codes = [data[k] for k in ("source", "target") if k in data]
+    parts = [f"{flag(code)} {code[:2].upper()}" for code in codes]
+    if data["action"] == "translate" and "source" not in data:
+        parts.insert(0, "🌐")
+    voice = " · " + data["voice"] if data.get("voice") else ""
+    return ICONS[data["action"]] + " " + " → ".join(parts) + voice
+
+
+def again(data):
+    if data.get("detected") in LANGUAGES and "source" not in data:
+        return "🔁 " + summary({**data, "source": data["detected"]})
+    return "🔁 " + summary(data)
+
+
+def reversible(data):
+    source = data.get("source") or data.get("detected")
+    return source in LANGUAGES and data.get("target") and source != data["target"]
+
+
+def after(ui, data):
+    controls = [label("favorites" if data.get("saved") else "save", ui)]
+    if reversible(data):
+        controls.insert(0, label("swap", ui))
+    return keyboard([[again(data)], controls, [label("home", ui)]], label("again", ui))
+
+
+def favorite_rows(items, ui):
+    rows = [[summary(item), f"✕ {i}"] for i, item in enumerate(items, 1)]
+    return keyboard([*rows, [label("home", ui)]])

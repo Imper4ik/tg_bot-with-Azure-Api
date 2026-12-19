@@ -6,7 +6,7 @@ from aiogram.methods import GetFile, SendAudio, SendMessage, SendVoice
 
 from app.handlers import RateLimit
 from app.keyboards import COPY, INTERFACES
-from app.translate_text import NoSpeech, ServiceError
+from app.translate_text import NoSpeech, ServiceError, Translation
 from demo import PHRASE, TRANSLATION, Demo
 
 CLIP = {"file_id": "x", "file_unique_id": "y", "duration": 1}
@@ -27,7 +27,7 @@ class DialogTest(unittest.IsolatedAsyncioTestCase):
         msg = await self.sequence("/start")
         self.assertIn("Co chcesz", msg.text)
         self.assertIn(
-            "Przetłumacz nagranie",
+            "📄 Nagranie → tłumaczenie pisemne",
             [b.text for row in msg.reply_markup.keyboard for b in row],
         )
         for strings in COPY.values():
@@ -37,7 +37,7 @@ class DialogTest(unittest.IsolatedAsyncioTestCase):
         for interrupt in ("/start", "/cancel", "Anuluj", "/help", "/show", "/links"):
             msg = await self.sequence("/Translate", "pl", interrupt)
             self.assertIsNotNone(msg.reply_markup)
-            self.assertIn("Co chcesz", (await self.sequence("hello")).text)
+            self.assertIn("Na jaki język", (await self.sequence("hello")).text)
         self.azure.translate.assert_not_awaited()
 
     async def test_interface_independent_of_language(self):
@@ -203,7 +203,7 @@ class DialogTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Co chcesz", (await self.sequence("/cancel")).text)
 
     async def test_long_response(self):
-        self.azure.translate.return_value = "🐈" * 4500
+        self.azure.translate.return_value = Translation("🐈" * 4500)
         await self.sequence("/translate", "pl")
         parts = await self.send("cat")
         self.assertEqual(len(parts), 3)
@@ -231,7 +231,7 @@ class DubbingTest(unittest.IsolatedAsyncioTestCase):
             "/start",
             "Przetłumacz i odczytaj",
             "Angielski",
-            "uk",
+            "en",
             "Polski",
             "Marek",
         ):
@@ -251,7 +251,7 @@ class DubbingTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("niedostępna", result[-1].text)
 
     async def test_over_limit(self):
-        self.demo.azure.translate.return_value = "a" * 3001
+        self.demo.azure.translate.return_value = Translation("a" * 3001)
         result = await self.demo.send(voice=CLIP)
         self.assertIn("3000", result[-1].text)
         self.demo.tts.synthesize.assert_not_awaited()

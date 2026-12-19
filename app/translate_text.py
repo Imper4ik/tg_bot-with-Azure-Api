@@ -1,10 +1,11 @@
 """Asynchroniczne wywołania Azure Translator i Azure Speech."""
 
+from dataclasses import dataclass
+
 from aiohttp import ClientSession
 
 from app.config import Settings
-
-LOCALES = {"pl": "pl-PL", "en": "en-US", "de": "de-DE", "ru": "ru-RU"}
+from app.languages import LANGUAGES
 
 
 class ServiceError(Exception):
@@ -13,6 +14,12 @@ class ServiceError(Exception):
 
 class NoSpeech(ServiceError):
     pass
+
+
+@dataclass(frozen=True)
+class Translation:
+    text: str
+    detected: str | None = None
 
 
 class Azure:
@@ -31,7 +38,9 @@ class Azure:
                 raise ServiceError
             return await response.json()
 
-    async def translate(self, text: str, target: str, source: str | None = None) -> str:
+    async def translate(
+        self, text: str, target: str, source: str | None = None
+    ) -> Translation:
         # Bez parametru „from” Translator rozpozna język w tym samym żądaniu.
         params = {"api-version": "3.0", "to": target}
         if source:
@@ -56,7 +65,10 @@ class Azure:
                 or not value.strip()
             ):
                 raise ServiceError
-            return value.strip()
+            detected = (result[0].get("detectedLanguage") or {}).get("language")
+            return Translation(
+                value.strip(), detected if detected in LANGUAGES else None
+            )
         except (KeyError, TypeError, IndexError, AttributeError) as error:
             raise ServiceError from error
 
@@ -68,7 +80,7 @@ class Azure:
             cfg.speech_url + "/speech/recognition/conversation/cognitiveservices/v1",
             cfg.speech_key,
             {"Content-Type": "audio/wav; codecs=audio/pcm; samplerate=16000"},
-            params={"language": LOCALES[source], "format": "simple"},
+            params={"language": LANGUAGES[source].locale, "format": "simple"},
             data=wav,
         )
         if not isinstance(result, dict):
