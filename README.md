@@ -30,15 +30,15 @@ Działają też starsze nazwy telegram_bot_token, azure_translate_key, azure_tra
 | /translate | Wybierz język docelowy i wpisz tekst. Translator sam rozpozna język źródłowy. |
 | /listen | Wybierz język mówcy i wyślij nagranie. Bot zwróci transkrypcję. |
 | /audio | Wybierz język nagrania oraz język docelowy. Bot zwróci transkrypcję i tłumaczenie. |
-| /speak | Wybierz język i głos lektora, a następnie wpisz tekst. Bot wyśle MP3. |
-| /dub | Wybierz język nagrania, język tłumaczenia i głos lektora. Wyślij nagranie, aby otrzymać oba teksty i MP3. |
+| /speak | Wybierz język i głos lektora, a następnie wpisz tekst. Bot wyśle wiadomość głosową. |
+| /dub | Wybierz język nagrania, język tłumaczenia i głos lektora. Wyślij nagranie, aby otrzymać oba teksty i wiadomość głosową. |
 | /language | Zmień język menu. |
 | /start, /cancel | Wróć do menu głównego. Polecenie nie cofnie żądania, które już trafiło do Azure. |
 | /help, /show, /links | Wyświetl pomoc, profil lub linki. |
 
 ### Jak porównać głosy
 
-Wybierz /speak i „Polski”. Naciśnij „▶ Agnieszka”, a potem „▶ Zofia”. Usłyszysz tę samą krótką wypowiedź z pytaniem. Aby odczytać własny tekst, wybierz imię bez ▶. W /dub próbka jest w języku tłumaczenia. Bot wysyła MP3 mono 24 kHz, 160 kb/s.
+Wybierz /speak i „Polski”. Naciśnij „▶ Agnieszka”, a potem „▶ Zofia”. Usłyszysz tę samą krótką wypowiedź z pytaniem. Aby odczytać własny tekst, wybierz imię bez ▶. W /dub próbka jest w języku tłumaczenia. Próbki, odczyt tekstu i tłumaczenia trafiają do czatu jako wiadomości głosowe przez [sendVoice](https://core.telegram.org/bots/api#sendvoice). Bot zachowuje MP3 mono 24 kHz, 160 kb/s bez ponownego kodowania. Dzięki temu nowe nagrania nie trafiają do kolejki odtwarzacza muzyki. Odtwarzaniem kolejnych wiadomości głosowych steruje aplikacja Telegram.
 
 Do polskich głosów dołączyła Agnieszka, a do rosyjskich Dariya. Aby dodać głosy HD, sprawdź [dostępność MAI-Voice-2.1](https://learn.microsoft.com/azure/ai-services/speech-service/mai-voices) i [cennik Azure Speech](https://azure.microsoft.com/pricing/details/speech/) dla swojego zasobu. Ustaw `AZURE_HD_VOICES=true` w pliku .env i uruchom bota ponownie. W menu najpierw pojawią się głosy HD, a pod nimi standardowe. W /dub listę głosów określa język tłumaczenia.
 
@@ -55,13 +55,13 @@ Pierwsza synteza próbki dla danego głosu i języka może być płatna. Bot prz
 
 ### Przykład prezentacji
 
-Wybierz „Przetłumacz i odczytaj”, „Angielski”, „Polski” i „Zofia”. Nagraj zdanie „The meeting starts at ten.”. Sprawdź transkrypcję, polski przekład i plik tlumaczenie.mp3. W demonstracji offline przykładowy przekład brzmi „Spotkanie zaczyna się o dziesiątej.”. Rzeczywista odpowiedź Azure może się różnić.
+Wybierz „Przetłumacz i odczytaj”, „Angielski”, „Polski” i „Zofia”. Nagraj zdanie „The meeting starts at ten.”. Sprawdź transkrypcję, polski przekład i wiadomość głosową z tłumaczeniem. W demonstracji offline przykładowy przekład brzmi „Spotkanie zaczyna się o dziesiątej.”. Rzeczywista odpowiedź Azure może się różnić.
 
 ## Zakres działania
 
 - Bot obsługuje nagrania i syntezę w językach polskim, angielskim, niemieckim i rosyjskim. Tłumaczenie tekstowe ma też cztery dodatkowe języki docelowe – ukraiński, hiszpański, francuski i włoski.
 - Wyślij krótką wypowiedź jako wiadomość głosową lub plik audio do 60 sekund i 8 MB. FFmpeg konwertuje dźwięk do WAV PCM 16 kHz mono. Interfejs krótkich nagrań może zakończyć rozpoznawanie po dłuższej ciszy.
-- Maksymalna długość tekstu do syntezy to 3000 znaków. Gdy przekład przekracza ten limit, bot wyświetla go w całości bez MP3.
+- Maksymalna długość tekstu do syntezy to 3000 znaków. Gdy przekład przekracza ten limit, bot wyświetla go w całości bez nagrania.
 - Limit na użytkownika wynosi 10 prób przetwarzania na minutę. Nawigacja nie zużywa limitu.
 - Bot przetwarza audio w pamięci. Nie zapisuje nagrań na dysku. Zmiana języka i stan rozmowy pozostają w pamięci procesu do restartu. Wiadomości mogą pozostać w historii Telegrama.
 
@@ -69,4 +69,4 @@ Wybierz „Przetłumacz i odczytaj”, „Angielski”, „Polski” i „Zofia�
 
 Uruchom `python -m unittest discover -v`. Testy wymagają FFmpeg i zależności z requirements.txt. Sprawdzają przebieg rozmowy, obsługę błędów, niezależność czatów, format żądań i konwersję OGG/Opus. Testy zastępują połączenia zewnętrzne odpowiedziami testowymi.
 
-Po konfiguracji wykonaj także próbę w Telegramie z prawdziwym nagraniem. Sprawdź polskie znaki, odsłuchaj MP3 i przetestuj /cancel w trakcie wyboru głosu.
+Po konfiguracji wykonaj także próbę w Telegramie z prawdziwym nagraniem. Sprawdź polskie znaki i przetestuj /cancel w trakcie wyboru głosu. Wygeneruj dwie różne wypowiedzi. Odtwórz najnowszą i sprawdź, czy po jej zakończeniu Telegram nie wraca do poprzedniego utworu.

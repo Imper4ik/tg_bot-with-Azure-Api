@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock
 
 from aiogram import Bot, Dispatcher
 from aiogram.client.session.base import BaseSession
-from aiogram.methods import GetFile, SendAudio, SendMessage
+from aiogram.methods import GetFile, SendMessage, SendVoice
 from aiogram.types import File, Update
 
 from app.handlers import create_router
@@ -96,8 +96,8 @@ async def main():
             else {"voice": {"file_id": "demo", "file_unique_id": "demo", "duration": 1}}
         )
         for msg in await demo.send(value, **media):
-            if isinstance(msg, SendAudio):
-                print("Bot: [symulacja pliku MP3]", msg.audio.filename)
+            if isinstance(msg, SendVoice):
+                print("Bot: [symulacja wiadomości głosowej]", msg.voice.filename)
             if isinstance(msg, SendMessage):
                 print("Bot:", msg.text)
                 if msg.reply_markup:
