@@ -26,6 +26,8 @@ def detect_language(text):
         'Content-type': 'application/json',
         'X-ClientTraceId': str(uuid.uuid4())
     }
+    if azure_translate_region == "global":
+        headers.pop("Ocp-Apim-Subscription-Region", None)
 
     body = [{'text': text}]
 
@@ -69,7 +71,8 @@ def translate_text(text, to_langs):
         'Content-type': 'application/json',
         'X-ClientTraceId': str(uuid.uuid4())
     }
-
+    if azure_translate_region == "global":
+        headers.pop("Ocp-Apim-Subscription-Region", None)
     body = [{'text': text}]
 
     try:

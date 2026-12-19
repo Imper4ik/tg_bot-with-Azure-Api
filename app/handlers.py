@@ -1,3 +1,5 @@
+import asyncio
+import logging
 import time
 
 from aiogram import F, Router, types
@@ -235,7 +237,7 @@ async def handle_language_selection(message: types.Message, state: FSMContext):
         return
 
     await state.update_data(language=selected_language)
-    await message.reply("Теперь выберите голос: 'male' или 'female' ('male' недоступен для 'pl').")
+    await message.reply("Теперь выберите голос: 'male' или 'female'.")
     await state.set_state(SpeechStates.waiting_for_gender)
 
 
@@ -244,6 +246,10 @@ async def handle_gender_selection(message: types.Message, state: FSMContext):
     selected_gender = message.text.strip().lower()
     data = await state.get_data()
     selected_language = data.get("language")
+
+    if selected_gender not in TextToSpeech.VOICE_MAP.get(selected_language, {}):
+        await message.reply("Выберите голос: 'male' или 'female'.")
+        return
 
     # Сохраняем данные языка и пола
     await state.update_data(language=selected_language, gender=selected_gender)
@@ -258,29 +264,37 @@ async def handle_text_to_speech(message: types.Message, state: FSMContext):
     gender = data.get("gender")
     text_to_speech = message.text
 
+    if not text_to_speech or not text_to_speech.strip():
+        await message.reply("Введите непустой текст для озвучивания.")
+        return
+
     if len(text_to_speech) > 3000:
         await message.reply("Текст слишком длинный. Пожалуйста, введите текст до 3000 символов.")
         return
 
-    tts = TextToSpeech(
-        aws_access_key=os.getenv('aws_access_key'),
-        aws_secret_key=os.getenv('aws_secret_key'),
-        aws_region_name=os.getenv('AWS_DEFAULT_REGION')
-    )
-
+    output_file = None
     try:
-        # Генерация аудиофайла
-        output_file = tts.synthesize_speech(text=text_to_speech, language=language, gender=gender)
+        tts = TextToSpeech(
+            azure_speech_key=os.getenv("AZURE_SPEECH_KEY"),
+            azure_region=os.getenv("AZURE_REGION"),
+        )
 
-        # Отправляем аудио в качестве ответа
+        # Синтез выполняется в отдельном потоке, чтобы бот продолжал отвечать.
+        output_file = await asyncio.to_thread(
+            tts.synthesize_speech, text=text_to_speech, language=language, gender=gender
+        )
+
+        # Отправляем аудио в качестве ответа.
         await message.reply_audio(FSInputFile(output_file), caption="Вот ваша озвучка текста.")
-
-        # Удаляем временный файл после отправки
-        os.remove(output_file)
     except Exception as e:
         await message.reply(f"Произошла ошибка: {str(e)}")
-
-    await state.clear()
+    finally:
+        if output_file:
+            try:
+                os.remove(output_file)
+            except OSError:
+                logging.exception("Не удалось удалить временный файл озвучки")
+        await state.clear()
 
 
 @router.message(SpeechStates.waiting_for_speech_text)

@@ -36,3 +36,4 @@ soupsieve==2.6
 typing_extensions==4.12.2
 urllib3==2.2.3
 yarl==1.15.1
+audioop-lts; python_version >= "3.13"
