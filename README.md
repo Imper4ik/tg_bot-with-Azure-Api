@@ -18,6 +18,7 @@ Bot w Pythonie korzysta z aiogram 3, Azure Translator i Azure Speech. Domyślnie
 | AZURE_TRANSLATE_REGION | Region zasobu. Dla globalnego Translatora wpisz global lub pozostaw puste. Bot pominie nagłówek regionu. |
 | AZURE_TRANSLATE_ENDPOINT | Bazowy adres HTTPS usługi Translator bez końcówki /translate. Domyślnie https://api.cognitive.microsofttranslator.com. |
 | AZURE_SPEECH_KEY, AZURE_REGION | Klucz i region usługi Speech, np. westeurope. Używane do rozpoznawania i syntezy mowy. |
+| AZURE_HD_VOICES | Opcjonalne głosy MAI-Voice-2.1 w /speak i /dub. Domyślnie wyłączone. |
 | AZURE_SPEECH_ENDPOINT | Opcjonalny adres bazowy zasobu do rozpoznawania mowy. Synteza nadal wymaga regionu. |
 
 Działają też starsze nazwy telegram_bot_token, azure_translate_key, azure_translate_region i azure_translate_endpoint. Nie publikuj pliku .env. Przesłane treści trafiają do Telegrama i odpowiednich usług Azure. Korzystanie z tych usług może wiązać się z opłatami.
@@ -34,6 +35,23 @@ Działają też starsze nazwy telegram_bot_token, azure_translate_key, azure_tra
 | /language | Zmień język menu. |
 | /start, /cancel | Wróć do menu głównego. Polecenie nie cofnie żądania, które już trafiło do Azure. |
 | /help, /show, /links | Wyświetl pomoc, profil lub linki. |
+
+### Jak porównać głosy
+
+Wybierz /speak i „Polski”. Naciśnij „▶ Agnieszka”, a potem „▶ Zofia”. Usłyszysz tę samą krótką wypowiedź z pytaniem. Aby odczytać własny tekst, wybierz imię bez ▶. W /dub próbka jest w języku tłumaczenia. Bot wysyła MP3 mono 24 kHz, 160 kb/s.
+
+Do polskich głosów dołączyła Agnieszka, a do rosyjskich Dariya. Aby dodać głosy HD, sprawdź [dostępność MAI-Voice-2.1](https://learn.microsoft.com/azure/ai-services/speech-service/mai-voices) i [cennik Azure Speech](https://azure.microsoft.com/pricing/details/speech/) dla swojego zasobu. Ustaw `AZURE_HD_VOICES=true` w pliku .env i uruchom bota ponownie. W menu najpierw pojawią się głosy HD, a pod nimi standardowe. W /dub listę głosów określa język tłumaczenia.
+
+| Język odczytu | Pierwsze dwa głosy HD | Pozostałe głosy HD |
+| --- | --- | --- |
+| Polski | Harper, Grant | — |
+| Rosyjski | Masha, Lev | — |
+| Angielski (USA) | Olivia, Ethan | Harper, Grant |
+| Niemiecki | Mia, Klaus | Harper, Grant |
+
+Bot pozostawia dobór intonacji modelowi. Podczas odsłuchu zwróć uwagę na pauzy i brzmienie pytania na końcu próbki.
+
+Pierwsza synteza próbki dla danego głosu i języka może być płatna. Bot przechowuje gotową próbkę w pamięci do restartu. Każdy odsłuch wlicza się do limitu użytkownika. Bot nie przechowuje w tej pamięci tekstów ani nagrań użytkowników. Jeśli głos jest niedostępny, możesz wybrać inny bez automatycznego ponowienia płatnej syntezy.
 
 ### Przykład prezentacji
 

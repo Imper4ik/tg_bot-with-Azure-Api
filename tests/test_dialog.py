@@ -113,6 +113,79 @@ class DialogTest(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(response, SendAudio)
         self.assertEqual(response.audio.data, b"demo")
 
+    async def test_preview_keeps_voice_menu_and_blocks_disabled_hd(self):
+        menu = await self.sequence("/speak", "pl")
+        buttons = [b.text for row in menu.reply_markup.keyboard for b in row]
+        self.assertIn("▶ Agnieszka", buttons)
+        self.assertNotIn("Harper HD", buttons)
+        await self.sequence("▶ Harper HD", "Harper HD", "▶ Guy")
+        self.demo.tts.preview.assert_not_awaited()
+        sample = await self.sequence("▶ Agnieszka")
+        self.assertIsInstance(sample, SendAudio)
+        self.assertEqual(sample.audio.data, b"sample")
+        self.assertEqual(sample.reply_markup, menu.reply_markup)
+        self.demo.tts.preview.assert_awaited_once_with("pl", "Agnieszka")
+        await self.sequence("▶ Marek", "Agnieszka", "Dzień dobry!")
+        self.demo.tts.synthesize.assert_awaited_once_with(
+            "Dzień dobry!", "pl", "Agnieszka"
+        )
+
+    async def test_hd_dubbing_previews_target_in_russian_menu(self):
+        self.demo.tts.settings.enable_hd = True
+        menu = await self.sequence("/language", "ru", "/dub", "en", "pl")
+        self.assertIn(
+            "▶ Harper HD", [b.text for row in menu.reply_markup.keyboard for b in row]
+        )
+        await self.sequence("▶ Harper HD", "Harper HD")
+        self.demo.tts.preview.assert_awaited_once_with("pl", "Harper HD")
+        self.azure.translate.assert_not_awaited()
+        await self.send(voice=CLIP)
+        self.demo.tts.synthesize.assert_awaited_once_with(
+            TRANSLATION, "pl", "Harper HD"
+        )
+
+    async def test_hd_previews_and_selection_for_all_languages(self):
+        self.demo.tts.settings.enable_hd = True
+        for user, (lang, first, second) in enumerate(
+            (
+                ("pl", "Harper HD", "Grant HD"),
+                ("ru", "Masha HD", "Lev HD"),
+                ("en", "Olivia HD", "Ethan HD"),
+                ("de", "Mia HD", "Klaus HD"),
+            ),
+            start=1,
+        ):
+            with self.subTest(lang=lang):
+                menu = await self.sequence("/speak", lang, user=user)
+                rows = menu.reply_markup.keyboard
+                self.assertEqual(
+                    [[btn.text for btn in row] for row in rows[:2]],
+                    [[name, "▶ " + name] for name in (first, second)],
+                )
+                for name in (first, second):
+                    sample = await self.sequence("▶ " + name, user=user)
+                    self.assertIsInstance(sample, SendAudio)
+                    self.demo.tts.preview.assert_awaited_with(lang, name)
+                await self.sequence(second, "Test", user=user)
+                self.demo.tts.synthesize.assert_awaited_with("Test", lang, second)
+
+    async def test_preview_failure_allows_another_voice(self):
+        self.demo.tts.settings.enable_hd = True
+        self.demo.tts.preview.side_effect = ServiceError("SECRET")
+        failed = await self.sequence("/speak", "ru", "▶ Masha HD")
+        self.assertNotIn("SECRET", failed.text)
+        self.assertIn("inny głos", failed.text)
+        await self.sequence("Dariya", "Привет")
+        self.demo.tts.synthesize.assert_awaited_once_with("Привет", "ru", "Dariya")
+
+    async def test_preview_rate_limit_and_cancel(self):
+        await self.sequence("/speak", "pl")
+        for _ in range(10):
+            await self.send("▶ Marek")
+        self.assertIn("Odczekaj", (await self.sequence("▶ Marek")).text)
+        self.assertEqual(self.demo.tts.preview.await_count, 10)
+        self.assertIn("Co chcesz", (await self.sequence("/cancel")).text)
+
     async def test_long_response(self):
         self.azure.translate.return_value = "🐈" * 4500
         await self.sequence("/translate", "pl")

@@ -8,9 +8,10 @@ from aiogram.types import (
     ReplyKeyboardMarkup,
 )
 
-from app.text_into_speech import VOICES
+from app.text_into_speech import available_voices
 from app.translate_text import LOCALES
 
+PREVIEW = "▶ "
 INTERFACES = {"pl": "Polski", "en": "English", "ru": "Русский"}
 LANGUAGES = {
     "pl": ("Polski", "Polish", "Польский"),
@@ -66,7 +67,16 @@ COPY = {
         "Which language should I read in?",
         "На каком языке озвучить текст?",
     ),
-    "voice": ("Wybierz głos.", "Choose a voice.", "Выберите голос."),
+    "voice": (
+        "Naciśnij ▶ obok imienia, aby posłuchać próbki. Wybierz imię, aby użyć głosu.",
+        "Tap ▶ next to a name to hear a sample. Tap the name to choose the voice.",
+        "Нажмите ▶ рядом с именем, чтобы послушать пример. Нажмите на имя, чтобы выбрать голос.",
+    ),
+    "voice_error": (
+        "Nie udało się odtworzyć próbki. Spróbuj wybrać inny głos.",
+        "Couldn't play the sample. Try a different voice.",
+        "Не удалось воспроизвести пример. Попробуйте другой голос.",
+    ),
     "interface": (
         "Wybierz język menu.",
         "Choose the menu language.",
@@ -169,7 +179,10 @@ def choices(step, ui, data):
     if step == "interface":
         return INTERFACES
     if step == "voice":
-        return {v: v for v in VOICES[data.get("target", data["source"])]}
+        voices = available_voices(
+            data.get("target", data["source"]), data.get("hd", False)
+        )
+        return {v: v for v in voices}
     if step in ("spoken", "source", "target"):
         codes = LANGUAGES if step == "target" and data["action"] != "dub" else LOCALES
         return {
@@ -182,5 +195,8 @@ def choices(step, ui, data):
 
 def options(step, ui, data):
     names = list(choices(step, ui, data).values())
-    rows = [names[i : i + 2] for i in range(0, len(names), 2)]
+    if step == "voice":
+        rows = [[name, PREVIEW + name] for name in names]
+    else:
+        rows = [names[i : i + 2] for i in range(0, len(names), 2)]
     return keyboard(rows + [[label("cancel", ui)]])

@@ -6,12 +6,13 @@ import unittest
 import wave
 from dataclasses import replace
 from unittest.mock import AsyncMock, MagicMock, patch
+from xml.etree import ElementTree as ET
 
 import azure.cognitiveservices.speech as speechsdk
 
 from app.audio import InvalidAudio, to_wav
 from app.config import Settings
-from app.text_into_speech import TextToSpeech
+from app.text_into_speech import SAMPLES, TextToSpeech
 from app.translate_text import Azure, NoSpeech, ServiceError
 from demo import sample_wav
 
@@ -140,3 +141,75 @@ class CloudTest(unittest.IsolatedAsyncioTestCase):
         result.reason = speechsdk.ResultReason.Canceled
         with self.assertRaises(ServiceError):
             await TextToSpeech(self.cfg).synthesize("Tak", "pl", "Marek")
+
+    def test_hd_is_opt_in(self):
+        self.assertFalse(self.cfg.enable_hd)
+        with patch.dict(
+            os.environ,
+            {"TELEGRAM_BOT_TOKEN": "demo", "AZURE_HD_VOICES": "true"},
+            clear=True,
+        ):
+            self.assertTrue(Settings.load().enable_hd)
+
+    @patch("app.text_into_speech.speechsdk.SpeechSynthesizer")
+    async def test_disabled_hd_never_contacts_azure(self, synth):
+        tts = TextToSpeech(self.cfg)
+        with self.assertRaises(ValueError):
+            await tts.preview("pl", "Grant HD")
+        with self.assertRaises(ValueError):
+            await tts.synthesize("Cześć", "pl", "Harper HD")
+        synth.assert_not_called()
+
+    @patch("app.text_into_speech.speechsdk.SpeechSynthesizer")
+    async def test_hd_language_ssml_and_output(self, synth):
+        tts = TextToSpeech(replace(self.cfg, enable_hd=True))
+        ssml = synth.return_value.speak_ssml_async
+        result = ssml.return_value.get.return_value
+        result.reason = speechsdk.ResultReason.SynthesizingAudioCompleted
+        result.audio_data = b"audio"
+        text = 'Łódź & <voice name="other">test</voice>'
+        for lang, locale, name in (
+            ("pl", "pl-PL", "Harper"),
+            ("ru", "ru-RU", "Lev"),
+            ("en", "en-US", "Grant"),
+            ("de", "de-DE", "Harper"),
+            ("de", "de-DE", "Mia"),
+            ("de", "de-DE", "Klaus"),
+            ("en", "en-US", "Olivia"),
+            ("en", "en-US", "Ethan"),
+        ):
+            self.assertEqual(await tts.synthesize(text, lang, name + " HD"), b"audio")
+            root = ET.fromstring(ssml.call_args.args[0])
+            self.assertEqual(
+                root.attrib["{http://www.w3.org/XML/1998/namespace}lang"], locale
+            )
+            self.assertEqual(len(root), 1)
+            self.assertEqual(len(root[0]), 0)
+            self.assertEqual(root[0].text, text)
+            self.assertEqual(root[0].attrib["name"], f"{locale}-{name}:MAI-Voice-2.1")
+            config = synth.call_args.kwargs["speech_config"]
+            self.assertEqual(
+                config.get_property(
+                    speechsdk.PropertyId.SpeechServiceConnection_SynthOutputFormat
+                ),
+                "audio-24khz-160kbitrate-mono-mp3",
+            )
+        synth.return_value.speak_text_async.assert_not_called()
+
+    async def test_cache_only_successful_fixed_samples(self):
+        tts = TextToSpeech(self.cfg)
+        with patch.object(
+            tts, "_render", side_effect=[ServiceError(), b"pl", b"private", b"private2"]
+        ) as render:
+            with self.assertRaises(ServiceError):
+                await tts.preview("pl", "Agnieszka")
+            samples = await asyncio.gather(
+                *(tts.preview("pl", "Agnieszka") for _ in range(3))
+            )
+            self.assertEqual(samples, [b"pl"] * 3)
+            self.assertEqual(render.call_count, 2)
+            render.assert_called_with(SAMPLES["pl"], "pl-PL-AgnieszkaNeural")
+            await tts.synthesize("Tekst", "pl", "Agnieszka")
+            await tts.synthesize("Tekst", "pl", "Agnieszka")
+            self.assertEqual(render.call_count, 4)
+            self.assertEqual(await tts.preview("pl", "Agnieszka"), b"pl")

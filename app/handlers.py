@@ -98,13 +98,15 @@ async def set_interface(message, state, ui):
     await message.answer(label("welcome", ui), reply_markup=kb.menu(ui))
 
 
-async def navigation(message: Message, state: FSMContext, command=None):
+async def navigation(
+    message: Message, state: FSMContext, tts: TextToSpeech, command=None
+):
     action = command.command.lower() if command else BUTTONS[message.text]
     action = ALIASES.get(action, action)
     ui = (await state.get_data()).get("ui", "pl")
     await reset(state, ui)
     if action in FIRST_STEP:
-        await state.update_data(action=action)
+        await state.update_data(action=action, hd=tts.settings.enable_hd)
         return await prompt(message, state, FIRST_STEP[action])
     if action == "links":
         await message.answer(label("links", ui), reply_markup=kb.URLS)
@@ -217,6 +219,23 @@ def create_router():
         step = current.split(":")[-1]
         if (message.text or "").startswith("/"):
             return await prompt(message, state, step, "invalid")
+        if step == "voice" and (message.text or "").startswith(kb.PREVIEW):
+            name = message.text.removeprefix(kb.PREVIEW)
+            if name not in kb.choices(step, ui, data):
+                return await prompt(message, state, step, "invalid")
+            if not limit.allow(message.from_user.id):
+                return await prompt(message, state, step, "rate")
+            language = data.get("target", data["source"])
+            try:
+                sample = await tts.preview(language, name)
+                return await message.answer_audio(
+                    BufferedInputFile(sample, filename="preview.mp3"),
+                    title=name,
+                    caption=label("voice", ui),
+                    reply_markup=kb.options(step, ui, data),
+                )
+            except (ServiceError, OSError, ValueError, TelegramAPIError):
+                return await prompt(message, state, step, "voice_error")
         if step not in ("send", "read", "record"):
             return await select(message, state, step, data)
         if step == "record":
